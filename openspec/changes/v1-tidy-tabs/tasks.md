@@ -169,19 +169,19 @@
 
 ## Checkpoint 5: Local AI Provider, Model Download & AI Cache UI
 
-- [ ] **CP5.1** Implement `CategoryAiProvider` interface and `ChromeBuiltinAiProvider` (`LanguageModel` API)
+- [x] **CP5.1** Implement `CategoryAiProvider` interface and `ChromeBuiltinAiProvider` (`LanguageModel` API)
   - **blockedBy:** `CP1.1`
   - **Owned files:** `src/background/ai/provider.ts`, `src/background/ai/chromeBuiltin.ts`, `tests/unit/chrome-builtin-ai.test.ts`
   - **Acceptance criteria:** Feature-detects `globalThis.LanguageModel` (with fallback check for `globalThis.ai?.languageModel`); maps availability (`available | downloadable | downloading | unavailable` with human-readable reason); supports `ensureModelReady(onProgress, signal)` with `AbortController` cancellation; validates returned category ID against allowed list (hallucinations → `null`).
   - **Verify:** `pnpm run test -- tests/unit/chrome-builtin-ai.test.ts`
 
-- [ ] **CP5.2** Implement `eTLD+1` AI classification cache over `chrome.storage.local`
+- [x] **CP5.2** Implement `eTLD+1` AI classification cache over `chrome.storage.local`
   - **blockedBy:** `CP1.3` (can run in parallel with `CP5.1`)
   - **Owned files:** `src/background/ai/cache.ts`, `tests/unit/ai-cache.test.ts`
   - **Acceptance criteria:** Persists `tt_ai_cache` keyed by lowercase `registrableDomain`; supports `get`, `set`, `override` (`source: 'user-override'`), `delete`, `list`, and `clear`; never invokes AI when a cache entry exists.
   - **Verify:** `pnpm run test -- tests/unit/ai-cache.test.ts`
 
-- [ ] **CP5.3** Wire Local AI + cache into executor, router, and build `LocalAiSection` UI
+- [x] **CP5.3** Wire Local AI + cache into executor, router, and build `LocalAiSection` UI
   - **blockedBy:** `CP4.3`, `CP5.1`, `CP5.2`
   - **Owned files:** `src/background/executor.ts`, `src/background/router.ts`, `src/options/sections/LocalAiSection.tsx`, `src/options/App.tsx`
   - **Acceptance criteria:** `ai.enabled` defaults to `false`; router handles `GET_AI_STATUS`, `ENABLE_AI_AND_DOWNLOAD`, `CANCEL_AI_DOWNLOAD`, `GET_AI_CACHE`, `UPDATE_AI_CACHE_ENTRY`, `DELETE_AI_CACHE_ENTRY`, `CLEAR_AI_CACHE`; `LocalAiSection` disables toggle with clear explanation when unavailable, shows live download progress + Cancel button when downloading, and renders searchable AI cache table with inline category override, row delete, and Clear All Cache confirmation.

@@ -1,5 +1,6 @@
 import DomainRulesSection from './sections/DomainRulesSection';
 import GroupedTabsSection from './sections/GroupedTabsSection';
+import LocalAiSection from './sections/LocalAiSection';
 import NamingTemplatesSection from './sections/NamingTemplatesSection';
 import StrategySection from './sections/StrategySection';
 
@@ -8,6 +9,7 @@ const NAV_ITEMS = [
   { href: '#naming', label: 'Naming Templates' },
   { href: '#domains', label: 'Categories by Domain' },
   { href: '#grouped-tabs', label: 'Currently Grouped Tabs' },
+  { href: '#local-ai', label: 'Local AI' },
 ];
 
 export default function App() {
@@ -38,6 +40,7 @@ export default function App() {
         <NamingTemplatesSection />
         <DomainRulesSection />
         <GroupedTabsSection />
+        <LocalAiSection />
       </main>
     </div>
   );

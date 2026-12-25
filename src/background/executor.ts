@@ -8,7 +8,7 @@ import {
   formatGroupName,
   getTldCollidingDomains,
 } from '../shared/naming';
-import { findDomainOverrideRule, planGroups } from '../shared/strategies';
+import { findDomainOverrideRule, planGroups, planGroupsAsync } from '../shared/strategies';
 import type {
   ChromeGroupColor,
   ExtensionSettings,
@@ -18,6 +18,9 @@ import type {
   StrategyTab,
 } from '../shared/types';
 import { isEligibleUrl, parseTabUrl, type ParsedTabUrl } from '../shared/url';
+import { getAiCacheEntry, setAiCacheEntry } from './ai/cache';
+import { ChromeBuiltinAiProvider } from './ai/chromeBuiltin';
+import type { CategoryAiProvider } from './ai/provider';
 import {
   clearManagedGroupsForWindow,
   getManagedGroups,
@@ -31,6 +34,65 @@ import { getSettings } from './storage';
 
 const TAB_GROUP_ID_NONE = -1;
 const windowLocks = new Map<number, Promise<unknown>>();
+
+let aiProvider: CategoryAiProvider = new ChromeBuiltinAiProvider();
+
+export function getAiProvider(): CategoryAiProvider {
+  return aiProvider;
+}
+
+export function setAiProvider(provider: CategoryAiProvider): void {
+  aiProvider = provider;
+}
+
+export function resetAiProvider(): void {
+  aiProvider = new ChromeBuiltinAiProvider();
+}
+
+function buildAiClassifier(
+  settings: ExtensionSettings,
+):
+  | ((tab: StrategyTab, signals: NonNullable<StrategyTab['signals']>) => Promise<string | null>)
+  | undefined {
+  if (!settings.ai?.enabled) return undefined;
+  const categories = (settings.categories ?? []).map((category) => ({
+    id: category.id,
+    label: getCategoryLabel(category),
+  }));
+  const allowed = new Set(categories.map((category) => category.id));
+
+  return async (_tab, signals) => {
+    try {
+      const domain = signals.registrableDomain;
+      const cached = await getAiCacheEntry(domain);
+      if (cached !== undefined) return cached.categoryId;
+
+      const availability = await aiProvider.getAvailability();
+      if (availability.state !== 'available') return null;
+
+      const candidate = await aiProvider.classify({
+        domain,
+        title: signals.title,
+        categories,
+      });
+      const categoryId = typeof candidate === 'string' && allowed.has(candidate) ? candidate : null;
+      await setAiCacheEntry(domain, categoryId, 'ai');
+      return categoryId;
+    } catch {
+      return null;
+    }
+  };
+}
+
+async function buildWindowPlan(
+  tabs: StrategyTab[],
+  settings: ExtensionSettings,
+): Promise<GroupPlan> {
+  if (settings.strategy === 'category') {
+    return planGroupsAsync(tabs, settings, { classifyWithAi: buildAiClassifier(settings) });
+  }
+  return planGroups(tabs, settings);
+}
 
 export function withWindowLock<T>(windowId: number, task: () => Promise<T>): Promise<T> {
   const previous = windowLocks.get(windowId) ?? Promise.resolve();
@@ -367,7 +429,7 @@ export async function groupWindowNow(
     const liveIds = new Set(liveGroupIds(liveGroups));
     const managed = await reconcileManagedGroups(windowId, [...liveIds]);
     const tabsForPlan = buildPlanTabs(allTabs, windowId, liveIds, managed, settings);
-    const plan = planGroups(tabsForPlan, settings);
+    const plan = await buildWindowPlan(tabsForPlan, settings);
     await applyPlanToWindow(windowId, allTabs, liveGroups, managed, plan, settings);
     const groupedTabCount = plan.groups.reduce((sum, group) => sum + group.tabIds.length, 0);
     return {
@@ -430,7 +492,10 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
     const inUserGroup = currentGroupId >= 0 && !inManagedGroup;
     if (inUserGroup) return;
 
-    const plan = planGroups(buildPlanTabs(tabs, windowId, liveIds, managed, settings), settings);
+    const plan = await buildWindowPlan(
+      buildPlanTabs(tabs, windowId, liveIds, managed, settings),
+      settings,
+    );
     const plannedGroup = plan.groups.find((group) => group.tabIds.includes(tab.id!));
     const newKey = plannedGroup?.groupKey ?? null;
 
