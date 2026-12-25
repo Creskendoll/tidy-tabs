@@ -1,0 +1,21 @@
+schema: spec-driven
+
+context: |
+  Project: Tidy Tabs — Chrome/Chromium Manifest V3 browser extension for automatic and manual tab grouping.
+  Stack: React + TypeScript, Tailwind CSS + DaisyUI, Plain Vite multi-entry build (no third-party MV3 Vite plugins).
+  Linting/Formatting: Oxlint + Oxfmt only (never ESLint, Prettier, or Biome).
+  Package Manager: pnpm with ignore-scripts=true in .npmrc and --ignore-scripts in CI.
+  Testing: Vitest (unit/integration) + Playwright (extension E2E & automated README screenshots).
+  Privacy: 100% local (chrome.storage.local only). Zero backend calls, telemetry, or cloud sync.
+  Supply Chain: Every npm dependency must be explicitly vetted and listed in docs/dependencies.md before adoption.
+  Implementer Audience: Multiple small coding models running in parallel — specs must be deterministic with explicit TypeScript contracts, storage keys, message schemas, edge cases, and test vectors.
+
+rules:
+  proposal:
+    - Clearly state v1 non-goals (no cloud sync, no remote AI, Chrome/Chromium MV3 only).
+  specs:
+    - Include concrete input/output test cases for all grouping, naming, and state-transition logic.
+    - Never leave UI actions, fallback behavior, or Chrome API permissions unspecified.
+  tasks:
+    - Group tasks into manually verifiable Checkpoints (CP0..CP6), each producing a loadable unpacked Chrome extension.
+    - Every task must declare blockedBy dependencies, exclusive owned file paths, and a concrete verification command.
