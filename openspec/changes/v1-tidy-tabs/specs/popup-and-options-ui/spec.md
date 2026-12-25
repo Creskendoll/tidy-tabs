@@ -14,7 +14,7 @@ Clicking the toolbar icon SHALL open `src/popup/index.html` (~340px width) displ
 - **AND** the Advanced Settings button remains clickable
 
 ### Requirement: Options Page strategy, naming, and domain override sections
-`src/options/index.html` SHALL provide DaisyUI sections for: (1) **Strategy & Parameters** (`subdirectory`/`domain`/`category`, `minTabsPerGroup >= 2`, `respectSubdomains`, color mode, optional `<all_urls>` grant banner), (2) **Naming Templates** (per-strategy inputs, clickable token chips, separator, live preview, reset), and (3) **Categories by Domain** (global toggle, domain rule CRUD, custom category CRUD with built-in categories non-deletable).
+`src/options/index.html` SHALL provide DaisyUI sections for: (1) **Strategy & Parameters** (`subdirectory`/`domain`/`category`, `minTabsPerGroup >= 2`, `respectSubdomains`, color mode), (2) **Naming Templates** (per-strategy inputs, clickable token chips, separator, live preview, reset), and (3) **Categories by Domain** (global toggle, domain rule CRUD, custom category CRUD with built-in categories non-deletable).
 
 #### Scenario: Naming template live preview updates without reorganizing open tabs
 - **WHEN** the user edits the `subdirectory` template in `NamingTemplatesSection`

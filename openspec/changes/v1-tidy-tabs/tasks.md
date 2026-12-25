@@ -19,7 +19,7 @@
 - [x] **CP0.2** Create MV3 manifest, placeholder icons, and minimal loadable shell (background, popup, options)
   - **blockedBy:** `CP0.1`
   - **Owned files:** `public/manifest.json`, `public/icons/icon-16.png`, `public/icons/icon-32.png`, `public/icons/icon-48.png`, `public/icons/icon-128.png`, `src/background/index.ts`, `src/popup/index.html`, `src/popup/main.tsx`, `src/popup/App.tsx`, `src/options/index.html`, `src/options/main.tsx`, `src/options/App.tsx`, `tests/unit/smoke.test.ts`
-  - **Acceptance criteria:** `public/manifest.json` matches `docs/architecture.md` (permissions `tabs`, `tabGroups`, `storage`, `scripting`, optional `<all_urls>`, commands `group-tabs-now` `Alt+Shift+G` and `toggle-auto-grouping` `Alt+Shift+A`); popup renders `"Tidy Tabs"` + button to open Options; options renders `"Tidy Tabs Settings"`; background logs startup cleanly.
+  - **Acceptance criteria:** `public/manifest.json` matches `docs/architecture.md` (permissions `tabGroups`, `storage`, `host_permissions` `http://*/*` & `https://*/*`, commands `group-tabs-now` `Alt+Shift+G` and `toggle-auto-grouping` `Alt+Shift+A`); popup renders `"Tidy Tabs"` + button to open Options; options renders `"Tidy Tabs Settings"`; background logs startup cleanly.
   - **Verify:** `pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build`
 
 - [x] **CP0.3** Add GitHub Actions CI/CD workflows and update `AGENTS.md` Stack & Commands
@@ -140,30 +140,30 @@
 
 ---
 
-## Checkpoint 4: Site Category Strategy, Metadata Extraction & Optional Permission
+## Checkpoint 4: Site Category Strategy & Tab Signal Extraction
 
-- [ ] **CP4.1** Implement optional-permission `<meta>` / OpenGraph / JSON-LD extractor in background
+- [ ] **CP4.1** Implement script-free tab URL/title signal extractor in background
   - **blockedBy:** `CP1.4`
   - **Owned files:** `src/background/metadata.ts`, `tests/unit/metadata.test.ts`
-  - **Acceptance criteria:** Checks `chrome.permissions.contains({ origins: ['<all_urls>'] })` before calling `chrome.scripting.executeScript`; extracts `<title>`, `<meta name="description">`, `<meta name="keywords">`, `og:type`, `og:site_name`, and JSON-LD `@type` with a 1500ms per-tab timeout; returns `null` cleanly if permission is ungranted or page is unscriptable.
+  - **Acceptance criteria:** Extracts normalized domain, path tokens, and sanitized `tab.title` from `chrome.tabs.Tab` without calling `chrome.scripting.executeScript`; returns `null` cleanly for tabs with missing/ineligible URLs (including enterprise `runtime_blocked_hosts`).
   - **Verify:** `pnpm run test -- tests/unit/metadata.test.ts`
 
-- [ ] **CP4.2** Implement Site Category (`category`) strategy and deterministic metadata/keyword classifier
+- [ ] **CP4.2** Implement Site Category (`category`) strategy and deterministic URL/title keyword classifier
   - **blockedBy:** `CP3.1` (can run in parallel with `CP4.1`)
   - **Owned files:** `src/shared/strategies/category.ts`, `src/shared/categories.ts`, `tests/unit/category-strategy.test.ts`
-  - **Acceptance criteria:** Implements strict 4-step fallback chain (1. domain rules → 2. metadata/keyword classifier → 3. optional AI callback → 4. `null` ungrouped); applies `minTabsPerGroup` per category; localizes built-in category labels via passed resolver.
+  - **Acceptance criteria:** Implements strict 4-step fallback chain (1. domain rules → 2. URL/title keyword classifier → 3. optional AI callback → 4. `null` ungrouped); applies `minTabsPerGroup` per category; localizes built-in category labels via passed resolver.
   - **Verify:** `pnpm run test -- tests/unit/category-strategy.test.ts`
 
-- [ ] **CP4.3** Wire Site Category strategy + optional `<all_urls>` permission banner into executor, router, and `StrategySection`
+- [ ] **CP4.3** Wire Site Category strategy and tab signal extractor into executor and `StrategySection`
   - **blockedBy:** `CP4.1`, `CP4.2`, `CP3.3`
   - **Owned files:** `src/background/executor.ts`, `src/background/router.ts`, `src/options/sections/StrategySection.tsx`
-  - **Acceptance criteria:** `CHECK_HOST_PERMISSION` returns current `<all_urls>` grant state; `StrategySection` shows an inline permission banner with a `"Grant page metadata access"` button (`chrome.permissions.request`) when `category` is selected and permission is missing; executor runs metadata extraction when granted and skips gracefully when ungranted.
+  - **Acceptance criteria:** Executor extracts tab URL/title signals cleanly and runs `category` strategy; `StrategySection` explains how Site Category uses domain rules, tab URL/title keywords, and optional Local AI.
   - **Verify:** `pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build`
 
 **CP4 Manual Verification Checklist:**
-1. Select **Site Category** in Options → verify permission banner appears if `<all_urls>` is not yet granted.
-2. Trigger Group Tabs Now *before* granting → verify domain overrides still work and zero errors occur.
-3. Click **Grant page metadata access** and approve Chrome prompt → open 2 news/dev/shopping sites without domain rules → trigger Group Tabs Now → verify tabs group by extracted category and unmatched tabs stay ungrouped.
+1. Select **Site Category** in Options.
+2. Open 2 news/dev/shopping sites without domain rules and 1 unrelated site.
+3. Trigger Group Tabs Now → verify tabs group by extracted category from URL/title keywords and unmatched tabs stay ungrouped with zero errors.
 
 ---
 

@@ -1,7 +1,7 @@
 # Spec Delta: grouping-category
 
 ## Purpose
-Define the Site Category (`category`) strategy, the 12 built-in starter categories plus custom categories, global Categories by Domain overrides, and optional-permission page metadata extraction.
+Define the Site Category (`category`) strategy, the 12 built-in starter categories plus custom categories, global Categories by Domain overrides, and deterministic tab URL/title signal extraction.
 
 ## ADDED Requirements
 
@@ -25,7 +25,7 @@ When `settings.domainOverridesEnabled === true`, the dispatcher SHALL evaluate `
 - **THEN** `domainRules` are ignored and tabs are grouped strictly by Base Domain
 
 ### Requirement: Strict 4-step categorization fallback chain
-When `strategy === 'category'`, each eligible tab SHALL resolve `categoryId` in strict order: (1) user `domainRules` (if `domainOverridesEnabled`), (2) page `<meta>`/OG/JSON-LD/`<title>` deterministic keyword classifier in `src/shared/categories.ts`, (3) local AI via `CategoryAiProvider` (if `ai.enabled` and `'available'`, checking `tt_ai_cache[eTLD+1]` first), (4) `null` (leave ungrouped).
+When `strategy === 'category'`, each eligible tab SHALL resolve `categoryId` in strict order: (1) user `domainRules` (if `domainOverridesEnabled`), (2) deterministic tab URL/title keyword classifier in `src/shared/categories.ts`, (3) local AI via `CategoryAiProvider` (if `ai.enabled` and `'available'`, checking `tt_ai_cache[eTLD+1]` first), (4) `null` (leave ungrouped).
 
 #### Scenario: Fallback chain stops at first match
 - **WHEN** `github.com` has a user rule mapping it to `custom-oss`
@@ -35,9 +35,9 @@ When `strategy === 'category'`, each eligible tab SHALL resolve `categoryId` in 
 - **WHEN** a tab matches no domain rule, yields no metadata category match, and local AI is disabled
 - **THEN** the tab's resolved category is `null` and it remains ungrouped
 
-### Requirement: Optional host permission for page metadata extraction
-Page metadata extraction SHALL use `chrome.scripting.executeScript` ONLY when `chrome.permissions.contains({ origins: ['<all_urls>'] })` is `true`. If permission is not granted, metadata extraction SHALL be skipped cleanly without throwing errors, and the Options UI SHALL display a clear banner allowing the user to grant `<all_urls>` access on demand.
+### Requirement: Script-free tab signal extraction
+Tab signal extraction for Site Category SHALL derive classification inputs strictly from `chrome.tabs.Tab` fields (`url`, `title`) without calling `chrome.scripting.executeScript` or injecting content scripts. Tabs whose URL is omitted (e.g., restricted enterprise hosts or internal browser pages) SHALL be skipped cleanly without throwing errors.
 
-#### Scenario: Category strategy runs gracefully without host permission
-- **WHEN** `strategy === 'category'` and optional `<all_urls>` permission is not granted
-- **THEN** step 1 (domain overrides) and step 3 (local AI using tab title + domain if enabled) still execute without error
+#### Scenario: Restricted host tab is skipped gracefully
+- **WHEN** `strategy === 'category'` and a tab has no readable `url` (e.g., blocked by `runtime_blocked_hosts` or `chrome://`)
+- **THEN** the tab is skipped cleanly without error and remains ungrouped

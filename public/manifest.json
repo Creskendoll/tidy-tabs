@@ -3,8 +3,8 @@
   "name": "Tidy Tabs",
   "version": "0.1.0",
   "description": "Automatically or manually organize browser tabs into clean Chrome Tab Groups.",
-  "permissions": ["tabs", "tabGroups", "storage", "scripting"],
-  "optional_host_permissions": ["<all_urls>"],
+  "permissions": ["tabGroups", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"

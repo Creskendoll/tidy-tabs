@@ -226,7 +226,6 @@ export type BackgroundRequest =
   | { type: 'UPDATE_AI_CACHE_ENTRY'; domain: string; categoryId: string | null }
   | { type: 'DELETE_AI_CACHE_ENTRY'; domain: string }
   | { type: 'CLEAR_AI_CACHE' }
-  | { type: 'CHECK_HOST_PERMISSION' }
   | { type: 'GET_SHORTCUTS' };
 
 export type BackgroundResponse<T = unknown> =

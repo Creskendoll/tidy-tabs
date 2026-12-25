@@ -13,7 +13,7 @@ Introduce the complete v1 **Tidy Tabs** Chrome Manifest V3 extension, delivered 
 - **Three Grouping Strategies + Global Domain Overrides:**
   - `domain`: Public Suffix List (`tldts`) eTLD+1 grouping with subdomain toggle and automatic same-window TLD collision disambiguation.
   - `subdirectory`: Bottom-up deepest-first common path segment grouping with per-group threshold.
-  - `category`: 12 built-in localized starter categories + custom categories, strict 4-step fallback chain (Domain Overrides → Page `<meta>`/OG/JSON-LD via optional `<all_urls>` → Local Chrome Built-in AI → Ungrouped).
+  - `category`: 12 built-in localized starter categories + custom categories, strict 4-step fallback chain (Domain Overrides → Tab URL/title keyword classifier → Local Chrome Built-in AI → Ungrouped).
   - Global `Categories by Domain` toggle that overrides all strategies first when enabled.
 - **Tokenized Naming & Color Assignment:** Fully tokenized naming templates (`{domain}`, `{tld}`, `{subdomain}`, `{pathSegment}`, `{category}`, `{count}`, `{sep}`) with live preview and Chrome's 9 tab group colors (Deterministic hash, Round-robin, Fixed).
 - **Local AI & Cache:** Disabled by default, built behind a clean `CategoryAiProvider` interface on Chrome Built-in AI (`LanguageModel`), with eligibility checks, opt-in model download progress/cancellation, and `eTLD+1` local cache CRUD UI.
@@ -31,7 +31,7 @@ Introduce the complete v1 **Tidy Tabs** Chrome Manifest V3 extension, delivered 
 - `state-and-lifecycle`: Orthogonal extension state model, `chrome.storage.local` persistence, tab/group lifecycle listeners, sacred user-created groups, auto-dissolve, and `chrome.commands` keyboard shortcuts.
 - `grouping-domain`: Base Domain (`domain`) strategy using PSL eTLD+1 parsing, subdomain toggle, and same-window TLD collision disambiguation.
 - `grouping-subdirectory`: Last Common Subdirectory or Domain (`subdirectory`) strategy using bottom-up deepest-first path tree partitioning.
-- `grouping-category`: Site Category (`category`) strategy, 12 built-in + custom categories, global Categories by Domain overrides, and optional-permission `<meta>`/OG/JSON-LD extraction.
+- `grouping-category`: Site Category (`category`) strategy, 12 built-in + custom categories, global Categories by Domain overrides, and deterministic tab URL/title signal extraction.
 - `naming-and-colors`: Tokenized group name template formatter with empty-separator cleanup, live preview, and Chrome 9-color assignment modes.
 - `local-ai`: Chrome Built-in AI (`LanguageModel`) behind `CategoryAiProvider`, eligibility detection, opt-in model download with progress/cancellation, and `eTLD+1` cache management.
 - `popup-and-options-ui`: Extension Popup quick controls and Options Page Advanced Settings sections, including interactive Currently Grouped Tabs management.
@@ -43,5 +43,5 @@ Introduce the complete v1 **Tidy Tabs** Chrome Manifest V3 extension, delivered 
 ## Impact
 
 - New source tree under `src/`, `public/`, `scripts/`, `tests/`, `docs/`, and `.github/workflows/`.
-- Chrome MV3 permissions: `tabs`, `tabGroups`, `storage`, `scripting`, and optional host permission `<all_urls>`.
+- Chrome MV3 permissions: `tabGroups`, `storage`, and `host_permissions` (`http://*/*`, `https://*/*`); omits `tabs` and `scripting` for enterprise-policy compatibility (trade-off documented in `design.md`).
 - Vetted npm dependencies documented in `docs/dependencies.md` with `ignore-scripts=true` enforced.

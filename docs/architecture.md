@@ -20,7 +20,7 @@ flowchart LR
     Lifecycle["Tab/Group Lifecycle Listeners"]
     Engine["Grouping Executor"]
     Storage["Storage Repository"]
-    Meta["Metadata Extractor (chrome.scripting)"]
+    Meta["Tab Signal Extractor (URL & title)"]
     AI["Local AI Provider (LanguageModel)"]
   end
 
@@ -90,7 +90,7 @@ tidy-tabs/
 │   │   ├── managedGroups.ts       # Managed tab-group registry & reconciliation
 │   │   ├── executor.ts            # Applies computed GroupPlan to chrome.tabs / chrome.tabGroups
 │   │   ├── lifecycle.ts           # tabs.onUpdated, tabs.onRemoved, tabGroups.onRemoved, commands
-│   │   ├── metadata.ts            # Optional-permission <meta>/OG/JSON-LD extraction via scripting
+│   │   ├── metadata.ts            # Tab URL/title signal extraction (no chrome.scripting)
 │   │   ├── ai/
 │   │   │   ├── provider.ts        # CategoryAiProvider interface (future BYO extensibility)
 │   │   │   ├── chromeBuiltin.ts   # Chrome Built-in AI (LanguageModel) implementation
@@ -143,8 +143,8 @@ We use **Plain Vite** (`vite.config.ts`) with Rollup multi-entry inputs — **ze
   "name": "Tidy Tabs",
   "version": "0.1.0",
   "description": "Automatically or manually organize browser tabs into clean Chrome Tab Groups.",
-  "permissions": ["tabs", "tabGroups", "storage", "scripting"],
-  "optional_host_permissions": ["<all_urls>"],
+  "permissions": ["tabGroups", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -168,11 +168,10 @@ We use **Plain Vite** (`vite.config.ts`) with Rollup multi-entry inputs — **ze
 ```
 
 ### Permission Rationale
-- `tabs`: Read tab URLs/titles/pinned state and group tabs within a window.
 - `tabGroups`: Query, rename, recolor, and listen to Chrome tab groups.
 - `storage`: Persist settings, managed group IDs, domain rules, and local AI cache in `chrome.storage.local`.
-- `scripting`: Inject a minimal inline metadata reader function **only** when optional `<all_urls>` permission has been granted by the user for Site Category metadata extraction.
-- `optional_host_permissions: ["<all_urls>"]`: Requested explicitly via `chrome.permissions.request({ origins: ['<all_urls>'] })` when the user enables Site Category metadata extraction (or selects the `category` strategy). If denied, Site Category gracefully skips `<meta>` extraction and falls back to domain overrides + local AI (if enabled).
+- `host_permissions: ["http://*/*", "https://*/*"]`: Grants read access to `tab.url` and `tab.title` on `http:`/`https:` tabs via `chrome.tabs.query()` while respecting Chrome Enterprise `runtime_blocked_hosts` and avoiding `"tabs"` and `"scripting"` (which are commonly blocked by enterprise `ExtensionSettings` policies).
+- **Trade-off / Future Note:** On the public Chrome Web Store, broad `host_permissions` displays a broader install prompt than `"tabs"`, and omitting `"scripting"` means Site Category classifies from `tab.url` + `tab.title` rather than scraping `<meta>`/OG/JSON-LD DOM tags. If an enterprise exception is added in the future (or for a public CWS build), we can switch back to `"tabs"` + optional `"scripting"`/`<all_urls>` for richer DOM metadata extraction.
 
 ## 5. MV3 Service Worker Persistence Invariants
 

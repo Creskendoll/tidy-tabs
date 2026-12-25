@@ -46,9 +46,10 @@ Tidy Tabs is a greenfield Chrome Manifest V3 extension that will be implemented 
       5. `asd.com/bar/baz` (depth 2), `asd.com/bar/baz/123` (depth 3): `/123` (1) bubbles to `/baz`; `/baz` now has 2 tabs `>= 2` → forms **`Asd • Baz`** (deepest segment `baz`). Matches!
 - **Rationale:** This rule is 100% deterministic, satisfies every reference test case, and handles arbitrarily deep nested paths cleanly.
 
-### 3. Optional `<all_urls>` Host Permission for Metadata Extraction
-- **Decision:** Declare `optional_host_permissions: ["<all_urls>"]` instead of upfront host permissions. Request it via `chrome.permissions.request({ origins: ['<all_urls>'] })` when the user enables/selects the `category` strategy or clicks "Grant page metadata access" in Options.
-- **Rationale:** Minimizes Chrome Web Store review friction and respects user privacy when only using `domain` or `subdirectory` strategies. If ungranted, `category` strategy cleanly skips `<meta>` extraction and still runs domain overrides + local AI (if enabled).
+### 3. Enterprise-Compatible Permissions (`host_permissions` without `tabs` or `scripting`)
+- **Decision:** Declare `"permissions": ["tabGroups", "storage"]` and `"host_permissions": ["http://*/*", "https://*/*"]`, omitting `"tabs"` and `"scripting"`.
+- **Rationale:** Chrome Enterprise `ExtensionSettings` policies frequently block `"tabs"` and `"scripting"` by default while allowing host permissions (and enforcing `runtime_blocked_hosts` automatically). In Chrome MV3, `host_permissions` still populates `tab.url` and `tab.title` on `chrome.tabs.query()` for non-blocked `http:`/`https:` tabs, enabling all grouping strategies without script injection.
+- **Trade-off & Future Path:** Broad `host_permissions` triggers a wider install warning for public Chrome Web Store users than `"tabs"`, and omitting `"scripting"` limits Site Category metadata to `tab.url` + `tab.title` (no DOM `<meta>`/OG/JSON-LD scraping). If an enterprise allowlist exception is added later (or for a public CWS release), we can revisit switching to `"tabs"` + optional `"scripting"`/`<all_urls>`.
 
 ### 4. Managed Group Tracking & Per-Window Serialization
 - **Decision:** Persist `tt_managed_groups` in `chrome.storage.local` keyed by `String(groupId)`. Reconcile against `chrome.tabGroups.query({ windowId })` before every grouping operation. Serialize all mutations per `windowId` via an in-memory promise queue.
