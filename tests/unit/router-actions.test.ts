@@ -466,6 +466,36 @@ describe('CP3.2 managed group router actions', () => {
     });
   });
 
+  it('does not mark a legacy group custom when renamed back to its existing live title', async () => {
+    const h = setup({ minTabsPerGroup: 2 }, { '201': managedRecord(201) });
+    h.addGroup({ id: 201, title: 'Legacy Title' });
+    h.addTab({ url: 'https://example.com/a', groupId: 201 });
+    h.addTab({ url: 'https://example.com/b', groupId: 201 });
+
+    const sameTitle = await handleMessage({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId: 201,
+      title: 'Legacy Title',
+    });
+    expect(sameTitle.ok).toBe(true);
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Legacy Title',
+      customTitle: false,
+    });
+
+    const update = await handleMessage({
+      type: 'UPDATE_SETTINGS',
+      patch: { naming: { ...DEFAULT_SETTINGS.naming, domain: '{domain} [{count}]' } },
+    });
+    expect(update.ok).toBe(true);
+    expect(h.updateGroup).toHaveBeenLastCalledWith(201, { title: 'Example [2]' });
+    expect(h.getGroup(201)?.title).toBe('Example [2]');
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Example [2]',
+      customTitle: false,
+    });
+  });
+
   it('exposes defaultTitle on managed groups in window snapshots', async () => {
     const h = setup(
       { minTabsPerGroup: 2 },

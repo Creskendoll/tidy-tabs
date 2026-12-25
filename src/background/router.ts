@@ -96,8 +96,7 @@ export async function handleMessage(request: BackgroundRequest): Promise<Backgro
           defaultTitle = liveGroups.find((group) => group.id === request.groupId)?.title ?? '';
         }
         const updated = await chrome.tabGroups.update(request.groupId, { title: request.title });
-        const customTitle =
-          record.defaultTitle !== undefined ? request.title !== record.defaultTitle : true;
+        const customTitle = request.title !== defaultTitle;
         await updateManagedGroup(request.groupId, { defaultTitle, customTitle });
         return { ok: true, data: updated };
       }
