@@ -1,15 +1,58 @@
 import type { BackgroundRequest, BackgroundResponse, ShortcutInfo } from '../shared/messages';
+import type { AiAvailabilityStatus } from '../shared/messages';
 import { CHROME_GROUP_COLORS, type ManagedGroupRecord } from '../shared/types';
 import {
+  clearAiCache,
+  deleteAiCacheEntry,
+  listAiCacheEntries,
+  overrideAiCacheEntry,
+} from './ai/cache';
+import type { CategoryAiProvider } from './ai/provider';
+import {
   dissolveSmallManagedGroups,
+  getAiProvider,
   getWindowSnapshot,
   groupWindowNow,
   refreshManagedGroupTitles,
+  resetAiProvider as resetExecutorAiProvider,
   resolveWindowId,
+  setAiProvider as setExecutorAiProvider,
   withWindowLock,
 } from './executor';
 import { getManagedGroups, removeManagedGroup, updateManagedGroup } from './managedGroups';
 import { getSettings, updateSettings } from './storage';
+
+interface ActiveAiDownload {
+  controller: AbortController;
+  progress: number;
+}
+
+let activeAiDownload: ActiveAiDownload | null = null;
+
+export function setAiProvider(provider: CategoryAiProvider): void {
+  activeAiDownload?.controller.abort();
+  activeAiDownload = null;
+  setExecutorAiProvider(provider);
+}
+
+export function resetAiProvider(): void {
+  activeAiDownload?.controller.abort();
+  activeAiDownload = null;
+  resetExecutorAiProvider();
+}
+
+function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function sortCacheEntries(
+  entries: Awaited<ReturnType<typeof listAiCacheEntries>>,
+): Awaited<ReturnType<typeof listAiCacheEntries>> {
+  return entries.sort(
+    (left, right) => right.updatedAt - left.updatedAt || left.domain.localeCompare(right.domain),
+  );
+}
 
 async function getManagedRecord(groupId: number): Promise<ManagedGroupRecord | undefined> {
   const records = await getManagedGroups();
@@ -159,6 +202,107 @@ export async function handleMessage(request: BackgroundRequest): Promise<Backgro
           };
         }
         await chrome.windows.update(request.windowId, { focused: true });
+        return { ok: true, data: null };
+      }
+      case 'GET_AI_STATUS': {
+        if (activeAiDownload) {
+          const status: AiAvailabilityStatus = {
+            state: 'downloading',
+            downloadProgress: activeAiDownload.progress,
+          };
+          return { ok: true, data: status };
+        }
+        return { ok: true, data: await getAiProvider().getAvailability() };
+      }
+      case 'ENABLE_AI_AND_DOWNLOAD': {
+        const provider = getAiProvider();
+        if (activeAiDownload) {
+          const status: AiAvailabilityStatus = {
+            state: 'downloading',
+            downloadProgress: activeAiDownload.progress,
+          };
+          return { ok: true, data: status };
+        }
+        const status = await provider.getAvailability();
+        if (status.state === 'unavailable') {
+          await updateSettings({ ai: { enabled: false } });
+          return {
+            ok: false,
+            error: {
+              code: 'AI_UNAVAILABLE',
+              message: status.reason ?? 'Chrome Built-in AI is unavailable.',
+            },
+          };
+        }
+        if (status.state === 'available') {
+          await updateSettings({ ai: { enabled: true } });
+          return { ok: true, data: { state: 'available' } };
+        }
+
+        const download: ActiveAiDownload = { controller: new AbortController(), progress: 0 };
+        activeAiDownload = download;
+        try {
+          await provider.ensureModelReady((progress) => {
+            if (activeAiDownload === download) download.progress = clampProgress(progress);
+          }, download.controller.signal);
+          if (download.controller.signal.aborted) {
+            throw new Error('AI model download cancelled.');
+          }
+          if (activeAiDownload === download) activeAiDownload = null;
+          await updateSettings({ ai: { enabled: true } });
+          return { ok: true, data: { state: 'available' } };
+        } catch (error) {
+          if (activeAiDownload === download) activeAiDownload = null;
+          await updateSettings({ ai: { enabled: false } });
+          const message = download.controller.signal.aborted
+            ? 'AI model download cancelled.'
+            : error instanceof Error
+              ? error.message
+              : 'AI model download failed.';
+          return { ok: false, error: { code: 'AI_DOWNLOAD_FAILED', message } };
+        }
+      }
+      case 'CANCEL_AI_DOWNLOAD': {
+        const download = activeAiDownload;
+        activeAiDownload = null;
+        download?.controller.abort();
+        await updateSettings({ ai: { enabled: false } });
+        const status = await getAiProvider().getAvailability();
+        return { ok: true, data: status };
+      }
+      case 'GET_AI_CACHE': {
+        return { ok: true, data: sortCacheEntries(await listAiCacheEntries()) };
+      }
+      case 'UPDATE_AI_CACHE_ENTRY': {
+        const domain = request.domain.trim().toLowerCase();
+        if (!domain) {
+          return {
+            ok: false,
+            error: { code: 'INVALID_SETTINGS', message: 'Domain must not be empty.' },
+          };
+        }
+        const settings = await getSettings();
+        if (
+          request.categoryId !== null &&
+          !settings.categories.some((category) => category.id === request.categoryId)
+        ) {
+          return {
+            ok: false,
+            error: {
+              code: 'INVALID_SETTINGS',
+              message: `Unknown category: ${request.categoryId}`,
+            },
+          };
+        }
+        const entry = await overrideAiCacheEntry(domain, request.categoryId);
+        return { ok: true, data: entry };
+      }
+      case 'DELETE_AI_CACHE_ENTRY': {
+        await deleteAiCacheEntry(request.domain);
+        return { ok: true, data: null };
+      }
+      case 'CLEAR_AI_CACHE': {
+        await clearAiCache();
         return { ok: true, data: null };
       }
       case 'GET_SHORTCUTS': {
