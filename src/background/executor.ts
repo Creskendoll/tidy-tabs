@@ -156,7 +156,7 @@ async function applyPlanToWindow(
         groupId: newGroupId,
         windowId,
         groupKey: group.groupKey,
-        strategy: settings.strategy,
+        strategy: group.strategy ?? settings.strategy,
         createdAt: Date.now(),
       });
     }
@@ -220,7 +220,7 @@ export async function groupWindowNow(
   });
 }
 
-async function dissolveSmallManagedGroups(
+export async function dissolveSmallManagedGroups(
   windowId: number,
   minTabsPerGroup: number,
   onlyGroupIds?: number[],
@@ -254,8 +254,6 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
   return withWindowLock(windowId, async () => {
     const settings = await getSettings();
     if (!settings.enabled || !settings.autoGrouping) return;
-    // shortcut: category strategy auto-grouping is wired in CP4.3
-    if (settings.strategy === 'category') return;
 
     const [liveGroups, tabs] = await Promise.all([
       chrome.tabGroups.query({ windowId }),
@@ -345,7 +343,7 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
       groupId: newGroupId,
       windowId,
       groupKey: newKey,
-      strategy: settings.strategy,
+      strategy: plannedGroup.strategy ?? settings.strategy,
       createdAt: Date.now(),
     });
   });
