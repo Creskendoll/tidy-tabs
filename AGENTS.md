@@ -2,11 +2,20 @@
 
 A browser extension to keep your tabs in order.
 
-> Early-stage repo — update the **Stack & Commands** section below once the extension framework, manifest version, and build/test scripts are in place.
-
 ## Stack & Commands
 
-_Not set up yet._ Once initialized, document the exact install, build, lint, test, and load-unpacked commands here.
+Chrome Manifest V3 extension built with React + TypeScript, Tailwind CSS v4 + DaisyUI v5, and a plain Vite multi-entry build. Linting and formatting use Oxlint + Oxfmt; tests use Vitest.
+
+- **Install:** `pnpm install --ignore-scripts` (CI uses `pnpm install --frozen-lockfile --ignore-scripts`)
+- **Build:** `pnpm run build` (writes the loadable extension to `dist/`)
+- **Lint:** `pnpm run lint`
+- **Format:** `pnpm run format` / `pnpm run format:check`
+- **Typecheck:** `pnpm run typecheck`
+- **Test:** `pnpm run test`
+- **Screenshots:** `pnpm run screenshots` (placeholder until CP6.3)
+- **Load unpacked:** open `chrome://extensions`, enable Developer mode, click **Load unpacked**, and select `dist/`.
+
+`.npmrc` enforces `ignore-scripts=true`; never add dependencies outside `docs/dependencies.md`.
 
 ## Planning & Docs
 
