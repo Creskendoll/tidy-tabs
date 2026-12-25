@@ -96,7 +96,7 @@ export async function handleMessage(request: BackgroundRequest): Promise<Backgro
         }
         try {
           const settings = await updateSettings(patch);
-          if (patch.naming !== undefined) {
+          if (patch.naming !== undefined || patch.locale !== undefined) {
             await refreshManagedGroupTitles(settings);
           }
           return { ok: true, data: settings };

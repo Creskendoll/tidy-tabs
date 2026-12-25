@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
-    "screenshots": "echo \"Screenshots are implemented in Checkpoint 6 (CP6.3).\""
+    "test:e2e": "playwright test",
+    "screenshots": "node --experimental-strip-types scripts/capture-screenshots.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

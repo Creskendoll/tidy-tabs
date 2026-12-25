@@ -196,19 +196,19 @@
 
 ## Checkpoint 6: i18n (8 Locales), DaisyUI Themes, Shortcuts, Docs & Playwright Screenshots
 
-- [ ] **CP6.1** Implement i18n runtime helper (`en-US` fallback) and all 8 locale catalogs (`en-US`, `en-GB`, `de`, `fr`, `tr`, `it`, `es`, `pt`)
+- [x] **CP6.1** Implement i18n runtime helper (`en-US` fallback) and all 8 locale catalogs (`en-US`, `en-GB`, `de`, `fr`, `tr`, `it`, `es`, `pt`)
   - **blockedBy:** `CP3.4`, `CP5.3`
   - **Owned files:** `src/shared/i18n/index.ts`, `src/shared/i18n/locales/en-US.json`, `src/shared/i18n/locales/en-GB.json`, `src/shared/i18n/locales/de.json`, `src/shared/i18n/locales/fr.json`, `src/shared/i18n/locales/tr.json`, `src/shared/i18n/locales/it.json`, `src/shared/i18n/locales/es.json`, `src/shared/i18n/locales/pt.json`, `src/ui/useI18n.ts`, `tests/unit/i18n.test.ts`
   - **Acceptance criteria:** `resolveLocale()` matches exact locale → base language → `en-US` fallback; `tests/unit/i18n.test.ts` asserts 100% key parity across all 8 JSON catalogs including all 12 `categories.<id>` keys; zero hardcoded English strings remain in Popup/Options/category group titles.
   - **Verify:** `pnpm run test -- tests/unit/i18n.test.ts`
 
-- [ ] **CP6.2** Implement DaisyUI theme resolver (`system`, `light`, `dark`, `playful` → `cupcake`) and `PreferencesSection` (Theme, Language, Shortcuts)
+- [x] **CP6.2** Implement DaisyUI theme resolver (`system`, `light`, `dark`, `playful` → `cupcake`) and `PreferencesSection` (Theme, Language, Shortcuts)
   - **blockedBy:** `CP3.3` (can run in parallel with `CP6.1`)
   - **Owned files:** `src/ui/theme.ts`, `src/options/sections/PreferencesSection.tsx`, `src/popup/App.tsx`, `src/options/App.tsx`, `tests/unit/theme.test.ts`
   - **Acceptance criteria:** Sets `data-theme` on `<html>` in both Popup and Options; reacts live to `prefers-color-scheme` when `theme === 'system'`; `PreferencesSection` exposes Theme selector, Language selector, live `chrome.commands` bindings, and `"Configure in Chrome"` button opening `chrome://extensions/shortcuts`.
   - **Verify:** `pnpm run test -- tests/unit/theme.test.ts`
 
-- [ ] **CP6.3** Implement Playwright E2E extension tests, automated README screenshot script, and final human-facing `README.md`
+- [x] **CP6.3** Implement Playwright E2E extension tests, automated README screenshot script, and final human-facing `README.md`
   - **blockedBy:** `CP6.1`, `CP6.2`
   - **Owned files:** `scripts/capture-screenshots.ts`, `tests/e2e/extension.spec.ts`, `docs/screenshots/.gitkeep`, `README.md`
   - **Acceptance criteria:** Playwright loads built `dist/` in Chromium (`--headless=new`), verifies popup & options rendering and grouping behavior, and `pnpm run screenshots` captures `docs/screenshots/popup.png`, `options-strategy.png`, `options-grouped-tabs.png`, and `options-themes-playful.png`; `README.md` is concise, human-friendly, embeds screenshots, and links to `docs/architecture.md`, `docs/data-contracts.md`, `docs/dependencies.md`, and `docs/checkpoints.md`.

@@ -1,50 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatGroupName, type GroupNameContext } from '../../shared/naming';
 import { DEFAULT_SETTINGS, type ExtensionSettings, type NamingTemplates } from '../../shared/types';
+import { useI18n } from '../../ui/useI18n';
 import { useSettings } from '../../ui/useSettings';
 
 const TOKENS = [
-  { token: '{domain}', hint: 'Domain label without TLD' },
-  { token: '{tld}', hint: 'Public suffix' },
-  { token: '{subdomain}', hint: 'Subdomain prefix' },
-  { token: '{pathSegment}', hint: 'Deepest path segment' },
-  { token: '{category}', hint: 'Category label' },
-  { token: '{count}', hint: 'Number of tabs' },
-  { token: '{sep}', hint: 'Configured separator' },
+  { token: '{domain}', hintKey: 'tokens.domain' },
+  { token: '{tld}', hintKey: 'tokens.tld' },
+  { token: '{subdomain}', hintKey: 'tokens.subdomain' },
+  { token: '{pathSegment}', hintKey: 'tokens.pathSegment' },
+  { token: '{category}', hintKey: 'tokens.category' },
+  { token: '{count}', hintKey: 'tokens.count' },
+  { token: '{sep}', hintKey: 'tokens.sep' },
 ] as const;
 
 type TemplateField = 'subdirectory' | 'domain' | 'category';
 
 const TEMPLATE_FIELDS: Array<{
   field: TemplateField;
-  label: string;
-  description: string;
-  sample: GroupNameContext;
+  labelKey: string;
+  descriptionKey: string;
+  sample: Omit<GroupNameContext, 'category'> & { category?: 'development' };
 }> = [
   {
     field: 'subdirectory',
-    label: 'Subdirectory template',
-    description: 'Used when grouping tabs by path segment.',
+    labelKey: 'naming.subdirectoryLabel',
+    descriptionKey: 'naming.subdirectoryDescription',
     sample: {
       domain: 'Example',
       tld: 'co.uk',
       subdomain: 'docs',
       pathSegment: 'Api',
-      category: 'Development',
+      category: 'development',
       count: 3,
     },
   },
   {
     field: 'domain',
-    label: 'Base Domain template',
-    description: 'Used when grouping tabs by registrable domain.',
+    labelKey: 'naming.domainLabel',
+    descriptionKey: 'naming.domainDescription',
     sample: { domain: 'Example', tld: 'de', count: 3 },
   },
   {
     field: 'category',
-    label: 'Site Category template',
-    description: 'Used when grouping tabs by category or domain override.',
-    sample: { category: 'Development', count: 3 },
+    labelKey: 'naming.categoryLabel',
+    descriptionKey: 'naming.categoryDescription',
+    sample: { category: 'development', count: 3 },
   },
 ];
 
@@ -54,6 +55,7 @@ interface NamingTemplateEditorProps {
 }
 
 export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTemplateEditorProps) {
+  const { t } = useI18n();
   const [naming, setNaming] = useState<NamingTemplates>(initialNaming);
   const [activeField, setActiveField] = useState<TemplateField>('subdirectory');
   const inputs = useRef<Partial<Record<TemplateField, HTMLInputElement | null>>>({});
@@ -95,13 +97,13 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
   return (
     <>
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium">Tokens</span>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Template tokens">
-          {TOKENS.map(({ token, hint }) => (
+        <span className="text-sm font-medium">{t('naming.tokens')}</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('naming.tokensAria')}>
+          {TOKENS.map(({ token, hintKey }) => (
             <button
               key={token}
               type="button"
-              title={hint}
+              title={t(hintKey)}
               className="btn btn-xs btn-outline font-mono"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => insertToken(token)}
@@ -110,14 +112,12 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
             </button>
           ))}
         </div>
-        <span className="text-xs opacity-60">
-          Click a token to insert it into the active template input.
-        </span>
+        <span className="text-xs opacity-60">{t('naming.tokensHint')}</span>
       </div>
 
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium" htmlFor="naming-separator">
-          Separator
+          {t('naming.separator')}
         </label>
         <div className="flex items-center gap-2">
           <input
@@ -133,24 +133,28 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
               className="btn btn-ghost btn-sm"
               onClick={() => persist({ ...naming, separator: DEFAULT_SETTINGS.naming.separator })}
             >
-              Reset separator
+              {t('naming.resetSeparator')}
             </button>
           ) : null}
         </div>
       </div>
 
       <div className="space-y-4">
-        {TEMPLATE_FIELDS.map(({ field, label, description, sample }) => {
+        {TEMPLATE_FIELDS.map(({ field, labelKey, descriptionKey, sample }) => {
           const id = `naming-template-${field}`;
-          const preview = formatGroupName(naming[field], sample, naming.separator);
+          const resolvedSample: GroupNameContext = {
+            ...sample,
+            category: sample.category ? t(`categories.${sample.category}`) : '',
+          };
+          const preview = formatGroupName(naming[field], resolvedSample, naming.separator);
           return (
             <div key={field} className="rounded-box border border-base-300 p-4">
               <div className="flex flex-col gap-2">
                 <div>
                   <label className="text-sm font-medium" htmlFor={id}>
-                    {label}
+                    {t(labelKey)}
                   </label>
-                  <p className="text-xs opacity-60">{description}</p>
+                  <p className="text-xs opacity-60">{t(descriptionKey)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -170,13 +174,13 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
                       className="btn btn-ghost btn-sm"
                       onClick={() => resetField(field)}
                     >
-                      Reset to default
+                      {t('naming.resetToDefault')}
                     </button>
                   ) : null}
                 </div>
                 <div className="rounded-box bg-base-200 px-3 py-2 text-sm">
-                  <span className="opacity-60">Preview: </span>
-                  <span className="font-semibold">{preview || '(empty)'}</span>
+                  <span className="opacity-60">{t('naming.preview')} </span>
+                  <span className="font-semibold">{preview || t('naming.emptyPreview')}</span>
                 </div>
               </div>
             </div>
@@ -189,16 +193,14 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
 
 export default function NamingTemplatesSection() {
   const { settings, loading, error, updateSettings } = useSettings();
+  const { t } = useI18n();
 
   return (
     <section id="naming" className="card card-border bg-base-100 shadow-sm">
       <div className="card-body gap-5">
         <div>
-          <h2 className="card-title text-xl">Naming Templates</h2>
-          <p className="text-sm opacity-70">
-            Customize group titles. Changes immediately update existing managed group titles without
-            moving or regrouping open tabs.
-          </p>
+          <h2 className="card-title text-xl">{t('naming.title')}</h2>
+          <p className="text-sm opacity-70">{t('naming.subtitle')}</p>
         </div>
 
         {error ? (
@@ -208,7 +210,7 @@ export default function NamingTemplatesSection() {
         ) : null}
 
         {loading ? (
-          <p className="text-sm opacity-70">Loading templates…</p>
+          <p className="text-sm opacity-70">{t('naming.loading')}</p>
         ) : (
           <NamingTemplateEditor initialNaming={settings.naming} updateSettings={updateSettings} />
         )}

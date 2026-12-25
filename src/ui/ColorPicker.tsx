@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHROME_GROUP_COLORS, type ChromeGroupColor } from '../shared/types';
+import { useI18n } from './useI18n';
 
 export const CHROME_COLOR_HEX: Record<ChromeGroupColor, string> = {
   grey: '#5f6368',
@@ -26,10 +27,11 @@ interface ColorPickerPaletteProps {
 }
 
 export function ColorPickerPalette({ value, onChange }: ColorPickerPaletteProps) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
-      aria-label="Choose color"
+      aria-label={t('color.choose')}
       className="absolute top-full left-0 z-20 mt-1 grid w-max grid-cols-3 gap-2 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
     >
       {CHROME_GROUP_COLORS.map((color) => (
@@ -53,6 +55,7 @@ export function ColorPickerPalette({ value, onChange }: ColorPickerPaletteProps)
 }
 
 export function ColorPicker({ value, onChange, ariaLabel, showLabel = false }: ColorPickerProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -81,7 +84,7 @@ export function ColorPicker({ value, onChange, ariaLabel, showLabel = false }: C
         ref={triggerRef}
         type="button"
         className="btn btn-outline btn-sm gap-2"
-        aria-label={ariaLabel ?? `Color: ${value}`}
+        aria-label={ariaLabel ?? t('color.pickAria', { color: value })}
         aria-expanded={open}
         onClick={() => setOpen((previous) => !previous)}
       >

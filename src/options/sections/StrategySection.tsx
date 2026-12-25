@@ -1,43 +1,46 @@
 import { type ColorMode, type GroupingStrategy } from '../../shared/types';
 import { ColorPicker } from '../../ui/ColorPicker';
+import { useI18n } from '../../ui/useI18n';
 import { useSettings } from '../../ui/useSettings';
 
-const STRATEGIES: Array<{ id: GroupingStrategy; label: string; description: string }> = [
+const STRATEGIES: Array<{
+  id: GroupingStrategy;
+  labelKey: string;
+  descriptionKey: string;
+}> = [
   {
     id: 'subdirectory',
-    label: 'Subdirectory',
-    description: 'Group tabs by the deepest shared path segment on a site.',
+    labelKey: 'strategy.subdirectory',
+    descriptionKey: 'strategy.subdirectoryDescription',
   },
   {
     id: 'domain',
-    label: 'Base Domain',
-    description: 'Group tabs that share the same registrable domain.',
+    labelKey: 'strategy.domain',
+    descriptionKey: 'strategy.domainDescription',
   },
   {
     id: 'category',
-    label: 'Site Category',
-    description:
-      'Group tabs by category using your domain rules, tab URL/title keywords, and optional Local AI — no scripting permission or extra host prompt needed.',
+    labelKey: 'strategy.category',
+    descriptionKey: 'strategy.categoryDescription',
   },
 ];
 
-const COLOR_MODES: Array<{ id: ColorMode; label: string }> = [
-  { id: 'deterministic', label: 'Deterministic' },
-  { id: 'round-robin', label: 'Round-robin' },
-  { id: 'fixed', label: 'Fixed' },
+const COLOR_MODES: Array<{ id: ColorMode; labelKey: string }> = [
+  { id: 'deterministic', labelKey: 'colorMode.deterministic' },
+  { id: 'round-robin', labelKey: 'colorMode.roundRobin' },
+  { id: 'fixed', labelKey: 'colorMode.fixed' },
 ];
 
 export default function StrategySection() {
   const { settings, error, updateSettings } = useSettings();
+  const { t } = useI18n();
 
   return (
     <section id="strategy" className="card card-border bg-base-100 shadow-sm">
       <div className="card-body gap-5">
         <div>
-          <h2 className="card-title text-xl">Strategy &amp; Parameters</h2>
-          <p className="text-sm opacity-70">
-            Choose how Tidy Tabs decides which tabs belong together.
-          </p>
+          <h2 className="card-title text-xl">{t('strategy.title')}</h2>
+          <p className="text-sm opacity-70">{t('strategy.subtitle')}</p>
         </div>
 
         {error ? (
@@ -61,10 +64,12 @@ export default function StrategySection() {
               >
                 <div className="card-body gap-1 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{strategy.label}</span>
-                    {active ? <span className="badge badge-primary badge-sm">Active</span> : null}
+                    <span className="font-semibold">{t(strategy.labelKey)}</span>
+                    {active ? (
+                      <span className="badge badge-primary badge-sm">{t('common.active')}</span>
+                    ) : null}
                   </div>
-                  <p className="text-xs opacity-70">{strategy.description}</p>
+                  <p className="text-xs opacity-70">{t(strategy.descriptionKey)}</p>
                 </div>
               </button>
             );
@@ -72,16 +77,12 @@ export default function StrategySection() {
         </div>
 
         {settings.strategy === 'category' ? (
-          <p className="text-xs opacity-70">
-            Site Category checks your domain rules first, then matches keywords from the tab URL and
-            title, and finally uses Local AI when enabled. It only reads tab URL and title — Chrome
-            does not need a scripting permission prompt.
-          </p>
+          <p className="text-xs opacity-70">{t('strategy.categoryExplanation')}</p>
         ) : null}
 
         <div className="grid gap-4 md:grid-cols-2">
           <label className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Minimum tabs per group</span>
+            <span className="text-sm font-medium">{t('strategy.minTabsLabel')}</span>
             <input
               type="number"
               min={2}
@@ -95,18 +96,16 @@ export default function StrategySection() {
                 }
               }}
             />
-            <span className="text-xs opacity-60">
-              A group needs at least this many tabs (2 or more).
-            </span>
+            <span className="text-xs opacity-60">{t('strategy.minTabsHint')}</span>
           </label>
 
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Respect subdomains</span>
+            <span className="text-sm font-medium">{t('strategy.respectSubdomains')}</span>
             <label className="flex cursor-pointer items-center gap-3">
               <input
                 type="checkbox"
                 className="toggle toggle-primary"
-                aria-label="Respect subdomains"
+                aria-label={t('strategy.respectSubdomains')}
                 checked={settings.respectSubdomains}
                 onChange={(event) =>
                   void updateSettings({ respectSubdomains: event.target.checked })
@@ -114,15 +113,15 @@ export default function StrategySection() {
               />
               <span className="text-sm">
                 {settings.respectSubdomains
-                  ? 'Subdomains are grouped separately'
-                  : 'Subdomains are merged into the base domain'}
+                  ? t('strategy.respectSubdomainsOn')
+                  : t('strategy.respectSubdomainsOff')}
               </span>
             </label>
           </div>
         </div>
 
         <div className="flex flex-col gap-3">
-          <h3 className="font-medium">Group color mode</h3>
+          <h3 className="font-medium">{t('strategy.colorMode')}</h3>
           <div className="flex flex-wrap gap-2">
             {COLOR_MODES.map((mode) => (
               <button
@@ -134,18 +133,18 @@ export default function StrategySection() {
                 }`}
                 onClick={() => void updateSettings({ colorMode: mode.id })}
               >
-                {mode.label}
+                {t(mode.labelKey)}
               </button>
             ))}
           </div>
 
           {settings.colorMode === 'fixed' ? (
             <div className="flex flex-col gap-2">
-              <span className="text-sm opacity-70">Fixed color</span>
+              <span className="text-sm opacity-70">{t('strategy.fixedColor')}</span>
               <ColorPicker
                 value={settings.fixedColor}
                 onChange={(color) => void updateSettings({ fixedColor: color })}
-                ariaLabel="Fixed group color"
+                ariaLabel={t('strategy.fixedColorAria')}
                 showLabel
               />
             </div>

@@ -1,6 +1,7 @@
 import type { BackgroundResponse, GroupNowResult, WindowGroupSnapshot } from '../shared/messages';
-import { getCategoryLabel, getDefaultCategoryLabel } from '../shared/categories';
+import { getDefaultCategoryLabel } from '../shared/categories';
 import { assignGroupColor } from '../shared/colors';
+import { getLocalizedCategoryLabel, resolveLocale } from '../shared/i18n';
 import {
   applyTldDisambiguation,
   capitalize,
@@ -55,9 +56,10 @@ function buildAiClassifier(
   | ((tab: StrategyTab, signals: NonNullable<StrategyTab['signals']>) => Promise<string | null>)
   | undefined {
   if (!settings.ai?.enabled) return undefined;
+  const locale = resolveLocale(settings.locale);
   const categories = (settings.categories ?? []).map((category) => ({
     id: category.id,
-    label: getCategoryLabel(category),
+    label: getLocalizedCategoryLabel(category, locale),
   }));
   const allowed = new Set(categories.map((category) => category.id));
 
@@ -318,6 +320,7 @@ function recomputeManagedTitles(
     collidingByStrategy.set(strategy, getTldCollidingDomains(entries));
   }
 
+  const locale = resolveLocale(settings.locale);
   const titles = new Map<number, string>();
   for (const { record, count, parsed } of prepared) {
     if (record.strategy === 'override' || record.strategy === 'category') {
@@ -325,7 +328,9 @@ function recomputeManagedTitles(
         ? record.groupKey.slice(4)
         : record.groupKey;
       const category = settings.categories.find((candidate) => candidate.id === categoryId);
-      const label = category ? getCategoryLabel(category) : getDefaultCategoryLabel(categoryId);
+      const label = category
+        ? getLocalizedCategoryLabel(category, locale)
+        : getDefaultCategoryLabel(categoryId);
       titles.set(
         record.groupId,
         formatGroupName(
