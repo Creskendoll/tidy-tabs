@@ -31,6 +31,20 @@ export function registerManagedGroup(record: ManagedGroupRecord): Promise<void> 
   });
 }
 
+export function updateManagedGroup(
+  groupId: number,
+  patch: Partial<ManagedGroupRecord>,
+): Promise<void> {
+  return serializeMutation(async () => {
+    const records = await getManagedGroups();
+    const key = String(groupId);
+    const record = records[key];
+    if (!record) return;
+    records[key] = { ...record, ...patch };
+    await saveManagedGroups(records);
+  });
+}
+
 export function removeManagedGroup(groupId: number): Promise<void> {
   return serializeMutation(async () => {
     const records = await getManagedGroups();

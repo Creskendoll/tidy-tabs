@@ -9,6 +9,7 @@ export interface WindowGroupSnapshot {
     collapsed: boolean;
     managedByTidyTabs: boolean;
     groupKey?: string;
+    defaultTitle?: string;
     tabs: Array<{
       tabId: number;
       title: string;

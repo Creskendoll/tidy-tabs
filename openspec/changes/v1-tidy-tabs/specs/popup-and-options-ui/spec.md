@@ -14,14 +14,15 @@ Clicking the toolbar icon SHALL open `src/popup/index.html` (~340px width) displ
 - **AND** the Advanced Settings button remains clickable
 
 ### Requirement: Options Page strategy, naming, and domain override sections
-`src/options/index.html` SHALL provide DaisyUI sections for: (1) **Strategy & Parameters** (`subdirectory`/`domain`/`category`, `minTabsPerGroup >= 2`, `respectSubdomains`, color mode), (2) **Naming Templates** (per-strategy inputs, clickable token chips, separator, live preview, reset), and (3) **Categories by Domain** (global toggle, domain rule CRUD, custom category CRUD with built-in categories non-deletable).
+`src/options/index.html` SHALL provide DaisyUI sections for: (1) **Strategy & Parameters** (`subdirectory`/`domain`/`category`, `minTabsPerGroup >= 2`, `respectSubdomains`, color mode), (2) **Naming Templates** (per-strategy inputs, clickable token chips, separator, live preview, dirty-only reset controls), and (3) **Categories by Domain** (global toggle, domain rule CRUD, custom category CRUD with built-in categories non-deletable).
 
-#### Scenario: Naming template live preview updates without reorganizing open tabs
-- **WHEN** the user edits the `subdirectory` template in `NamingTemplatesSection`
-- **THEN** the live preview updates immediately and open browser tabs remain untouched
+#### Scenario: Naming template edits update existing managed group titles without moving tabs
+- **WHEN** the user edits the `subdirectory` template in `NamingTemplatesSection` while Tidy Tabs is enabled
+- **THEN** the live preview updates immediately and existing Tidy Tabs-managed Chrome tab group titles refresh immediately using the new template
+- **AND** open browser tabs are not moved, added, ungrouped, or dissolved, and user-created groups remain untouched
 
 ### Requirement: Options Page Currently Grouped Tabs live view
-`GroupedTabsSection` SHALL render all Chrome tab groups in the target window: Tidy Tabs-managed groups SHALL expose rename, recolor, ungroup tab, dissolve group, and click-to-focus tab controls, whereas user-created groups SHALL display a `"User group"` badge and render strictly read-only (focus tab only; background enforces `GROUP_NOT_MANAGED`).
+`GroupedTabsSection` SHALL render all Chrome tab groups in the target window: Tidy Tabs-managed groups SHALL expose inline rename (applied to Chrome as the user types), reset to default title when manually changed, recolor via the shared `ColorPicker`, ungroup tab, dissolve group, and click-to-focus tab controls, whereas user-created groups SHALL display a `"User group"` badge and render strictly read-only (focus tab only; background enforces `GROUP_NOT_MANAGED`).
 
 #### Scenario: Background rejects mutation on user-created group
 - **WHEN** `RENAME_MANAGED_GROUP`, `RECOLOR_MANAGED_GROUP`, or `DISSOLVE_MANAGED_GROUP` is called with a `groupId` not in `tt_managed_groups`

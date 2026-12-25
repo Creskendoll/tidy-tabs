@@ -164,6 +164,10 @@ export interface ManagedGroupRecord {
   groupKey: string;
   strategy: GroupingStrategy | 'override';
   createdAt: number; // epoch ms
+  /** Template-generated original title, recorded when Tidy Tabs creates or refreshes the group. */
+  defaultTitle?: string;
+  /** True when the user manually renamed the group in Currently Grouped Tabs. */
+  customTitle?: boolean;
 }
 
 export interface AiCacheEntry {
@@ -191,6 +195,7 @@ export interface WindowGroupSnapshot {
     collapsed: boolean;
     managedByTidyTabs: boolean;
     groupKey?: string;
+    defaultTitle?: string;
     tabs: Array<{
       tabId: number;
       title: string;

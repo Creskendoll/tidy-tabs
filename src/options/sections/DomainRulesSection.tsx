@@ -6,24 +6,12 @@ import {
   getDefaultCategoryLabel,
 } from '../../shared/categories';
 import {
-  CHROME_GROUP_COLORS,
   type CategoryDefinition,
   type ChromeGroupColor,
   type DomainCategoryRule,
 } from '../../shared/types';
+import { CHROME_COLOR_HEX, ColorPicker } from '../../ui/ColorPicker';
 import { useSettings } from '../../ui/useSettings';
-
-const COLOR_HEX: Record<ChromeGroupColor, string> = {
-  grey: '#5f6368',
-  blue: '#1a73e8',
-  red: '#d93025',
-  yellow: '#f9ab00',
-  green: '#188038',
-  pink: '#d01884',
-  purple: '#a142f4',
-  cyan: '#007b83',
-  orange: '#fa903e',
-};
 
 function normalizeDomainInput(value: string): string {
   const trimmed = value.trim().toLowerCase();
@@ -295,34 +283,15 @@ export default function DomainRulesSection() {
                           className="inline-block h-4 w-4 rounded-full align-middle"
                           title={category.color ?? 'grey'}
                           style={{
-                            backgroundColor: COLOR_HEX[category.color ?? 'grey'],
+                            backgroundColor: CHROME_COLOR_HEX[category.color ?? 'grey'],
                           }}
                         />
                       ) : (
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="inline-block h-3 w-3 rounded-full"
-                            style={{
-                              backgroundColor: COLOR_HEX[category.color ?? 'grey'],
-                            }}
-                          />
-                          <select
-                            className="select select-bordered select-xs"
-                            aria-label="Custom category color"
-                            value={category.color ?? 'grey'}
-                            onChange={(event) =>
-                              updateCategory(category.id, {
-                                color: event.target.value as ChromeGroupColor,
-                              })
-                            }
-                          >
-                            {CHROME_GROUP_COLORS.map((color) => (
-                              <option key={color} value={color}>
-                                {color}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        <ColorPicker
+                          value={category.color ?? 'grey'}
+                          onChange={(color) => updateCategory(category.id, { color })}
+                          ariaLabel="Custom category color"
+                        />
                       )}
                     </td>
                     <td>
@@ -363,21 +332,15 @@ export default function DomainRulesSection() {
                 onChange={(event) => setNewCategoryLabel(event.target.value)}
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-xs font-medium opacity-70">Color</span>
-              <select
-                className="select select-bordered select-sm"
-                aria-label="New category color"
+              <ColorPicker
                 value={newCategoryColor}
-                onChange={(event) => setNewCategoryColor(event.target.value as ChromeGroupColor)}
-              >
-                {CHROME_GROUP_COLORS.map((color) => (
-                  <option key={color} value={color}>
-                    {color}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setNewCategoryColor}
+                ariaLabel="New category color"
+                showLabel
+              />
+            </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleAddCategory}>
               Add category
             </button>

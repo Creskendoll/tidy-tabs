@@ -1,0 +1,129 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import NamingTemplatesSection, {
+  NamingTemplateEditor,
+} from '../../src/options/sections/NamingTemplatesSection';
+import GroupedTabsSection, {
+  normalizeGroupTitle,
+  shouldShowReset,
+} from '../../src/options/sections/GroupedTabsSection';
+import type { WindowGroupSnapshot } from '../../src/shared/messages';
+import { CHROME_GROUP_COLORS, DEFAULT_SETTINGS } from '../../src/shared/types';
+import { CHROME_COLOR_HEX, ColorPicker } from '../../src/ui/ColorPicker';
+
+describe('shared ColorPicker', () => {
+  it('exposes hex values for all nine Chrome group colors', () => {
+    expect(Object.keys(CHROME_COLOR_HEX).sort()).toEqual([...CHROME_GROUP_COLORS].sort());
+  });
+
+  it('renders an accessible compact trigger with the selected color', () => {
+    const html = renderToStaticMarkup(
+      createElement(ColorPicker, {
+        value: 'blue',
+        ariaLabel: 'Fixed group color',
+        showLabel: true,
+        onChange: () => undefined,
+      }),
+    );
+    expect(html).toContain('aria-label="Fixed group color"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain(CHROME_COLOR_HEX.blue);
+    expect(html).toContain('blue');
+  });
+});
+
+describe('NamingTemplatesSection dirty-only reset controls', () => {
+  it('hides reset buttons when naming values match defaults', () => {
+    const html = renderToStaticMarkup(
+      createElement(NamingTemplateEditor, {
+        initialNaming: DEFAULT_SETTINGS.naming,
+        updateSettings: async () => null,
+      }),
+    );
+    expect(html).not.toContain('Reset separator');
+    expect(html).not.toContain('Reset to default');
+  });
+
+  it('shows reset buttons only for changed naming values', () => {
+    const html = renderToStaticMarkup(
+      createElement(NamingTemplateEditor, {
+        initialNaming: {
+          ...DEFAULT_SETTINGS.naming,
+          separator: ' | ',
+          domain: '{domain}.{tld}',
+        },
+        updateSettings: async () => null,
+      }),
+    );
+    expect(html).toContain('Reset separator');
+    expect(html.match(/Reset to default/g)).toHaveLength(1);
+    expect(html).toContain('Example.de');
+  });
+
+  it('describes immediate updates to existing managed group titles', () => {
+    const html = renderToStaticMarkup(createElement(NamingTemplatesSection));
+    expect(html).toContain('existing managed group titles');
+    expect(html).not.toContain('Changes apply to future groupings');
+  });
+});
+
+describe('GroupedTabsSection inline rename and reset', () => {
+  const snapshot: WindowGroupSnapshot = {
+    windowId: 1,
+    groups: [
+      {
+        groupId: 200,
+        title: 'Custom Title',
+        color: 'blue',
+        collapsed: false,
+        managedByTidyTabs: true,
+        groupKey: 'domain:example.com',
+        defaultTitle: 'Example',
+        tabs: [],
+      },
+      {
+        groupId: 201,
+        title: 'Example',
+        color: 'green',
+        collapsed: false,
+        managedByTidyTabs: true,
+        groupKey: 'domain:example.org',
+        defaultTitle: 'Example',
+        tabs: [],
+      },
+      {
+        groupId: 500,
+        title: 'Manual',
+        color: 'grey',
+        collapsed: false,
+        managedByTidyTabs: false,
+        tabs: [],
+      },
+    ],
+    ungroupedEligibleCount: 0,
+  };
+
+  it('removes the Rename button and shows Reset only for changed titles', () => {
+    const html = renderToStaticMarkup(
+      createElement(GroupedTabsSection, { initialSnapshot: snapshot }),
+    );
+    expect(html).not.toContain('Rename');
+    expect(html.match(/>Reset</g)).toHaveLength(1);
+    expect(html).toContain('value="Custom Title"');
+    expect(html).toContain('Group color for Custom Title');
+  });
+
+  it('normalizes typed titles and ignores whitespace-only titles', () => {
+    expect(normalizeGroupTitle('  Custom  ')).toBe('Custom');
+    expect(normalizeGroupTitle('   ')).toBeNull();
+    expect(normalizeGroupTitle('')).toBeNull();
+  });
+
+  it('decides reset visibility from displayed and default titles', () => {
+    expect(shouldShowReset('Custom', 'Example')).toBe(true);
+    expect(shouldShowReset('Example', 'Example')).toBe(false);
+    expect(shouldShowReset('Custom', undefined)).toBe(false);
+    expect(shouldShowReset('Custom', '')).toBe(false);
+  });
+});

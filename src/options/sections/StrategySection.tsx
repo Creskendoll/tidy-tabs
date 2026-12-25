@@ -1,9 +1,5 @@
-import {
-  CHROME_GROUP_COLORS,
-  type ChromeGroupColor,
-  type ColorMode,
-  type GroupingStrategy,
-} from '../../shared/types';
+import { type ColorMode, type GroupingStrategy } from '../../shared/types';
+import { ColorPicker } from '../../ui/ColorPicker';
 import { useSettings } from '../../ui/useSettings';
 
 const STRATEGIES: Array<{ id: GroupingStrategy; label: string; description: string }> = [
@@ -29,18 +25,6 @@ const COLOR_MODES: Array<{ id: ColorMode; label: string }> = [
   { id: 'round-robin', label: 'Round-robin' },
   { id: 'fixed', label: 'Fixed' },
 ];
-
-const COLOR_HEX: Record<ChromeGroupColor, string> = {
-  grey: '#5f6368',
-  blue: '#1a73e8',
-  red: '#d93025',
-  yellow: '#f9ab00',
-  green: '#188038',
-  pink: '#d01884',
-  purple: '#a142f4',
-  cyan: '#007b83',
-  orange: '#fa903e',
-};
 
 export default function StrategySection() {
   const { settings, error, updateSettings } = useSettings();
@@ -149,22 +133,12 @@ export default function StrategySection() {
           {settings.colorMode === 'fixed' ? (
             <div className="flex flex-col gap-2">
               <span className="text-sm opacity-70">Fixed color</span>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Fixed group color">
-                {CHROME_GROUP_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={`${color} color`}
-                    title={color}
-                    aria-pressed={settings.fixedColor === color}
-                    className={`btn btn-circle btn-xs h-7 w-7 min-h-0 border-2 ${
-                      settings.fixedColor === color ? 'border-base-content' : 'border-transparent'
-                    }`}
-                    style={{ backgroundColor: COLOR_HEX[color] }}
-                    onClick={() => void updateSettings({ fixedColor: color })}
-                  />
-                ))}
-              </div>
+              <ColorPicker
+                value={settings.fixedColor}
+                onChange={(color) => void updateSettings({ fixedColor: color })}
+                ariaLabel="Fixed group color"
+                showLabel
+              />
             </div>
           ) : null}
         </div>
