@@ -10,7 +10,7 @@ const CATEGORIES = [
   { id: 'finance', label: 'Finance' },
 ];
 
-type DownloadOptions = { monitor?: EventTarget; signal?: AbortSignal };
+type DownloadOptions = { monitor?: (monitor: EventTarget) => void; signal?: AbortSignal };
 type FakeSession = {
   prompt: (input: string) => Promise<string>;
   destroy?: () => void | Promise<void>;
@@ -22,6 +22,13 @@ function progressEvent(loaded: number, total?: number): Event {
   const event = new Event('downloadprogress');
   Object.assign(event, total === undefined ? { loaded } : { loaded, total });
   return event;
+}
+
+function languageModelGlobal(statics: {
+  availability?: () => Promise<string>;
+  create?: CreateMock;
+}): unknown {
+  return Object.assign(function LanguageModel() {}, statics);
 }
 
 function stubAiGlobals(value: { LanguageModel?: unknown; ai?: { languageModel?: unknown } }) {
@@ -56,16 +63,36 @@ describe('ChromeBuiltinAiProvider.getAvailability', () => {
     ['no', 'unavailable'],
   ])('maps %s to %s', async (raw, expected) => {
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         availability: vi.fn<() => Promise<string>>(async () => raw),
-      },
+      }),
     });
     const status = await new ChromeBuiltinAiProvider().getAvailability();
     expect(status.state).toBe(expected);
     expect(status.reason ?? null).toBe(expected === 'unavailable' ? AI_UNAVAILABLE_REASON : null);
   });
 
-  it('falls back to legacy globalThis.ai.languageModel', async () => {
+  it('accepts a function-valued LanguageModel global with static availability/create', async () => {
+    const create = vi.fn<CreateMock>(async () => ({
+      prompt: vi.fn<PromptMock>(async () => 'news'),
+      destroy: vi.fn<() => void>(),
+    }));
+    stubAiGlobals({
+      LanguageModel: languageModelGlobal({
+        availability: vi.fn<() => Promise<string>>(async () => 'available'),
+        create,
+      }),
+    });
+    expect(typeof (globalThis as { LanguageModel?: unknown }).LanguageModel).toBe('function');
+    const provider = new ChromeBuiltinAiProvider();
+    await expect(provider.getAvailability()).resolves.toEqual({ state: 'available' });
+    await expect(
+      provider.classify({ domain: 'example.com', title: 'Story', categories: CATEGORIES }),
+    ).resolves.toBe('news');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to legacy object-valued globalThis.ai.languageModel', async () => {
     stubAiGlobals({
       ai: {
         languageModel: {
@@ -79,11 +106,11 @@ describe('ChromeBuiltinAiProvider.getAvailability', () => {
 
   it('never throws when availability probing rejects', async () => {
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         availability: vi.fn<() => Promise<string>>(async () => {
           throw new Error('probe failed');
         }),
-      },
+      }),
     });
     const status = await new ChromeBuiltinAiProvider().getAvailability();
     expect(status).toEqual({ state: 'unavailable', reason: AI_UNAVAILABLE_REASON });
@@ -91,28 +118,31 @@ describe('ChromeBuiltinAiProvider.getAvailability', () => {
 });
 
 describe('ChromeBuiltinAiProvider.ensureModelReady', () => {
-  it('reports clamped 0..1 progress events and destroys the temporary session', async () => {
+  it('receives the browser monitor through the callback and reports clamped 0..1 progress', async () => {
     const destroy = vi.fn<() => void>();
-    let monitor: EventTarget | undefined;
+    const fakeMonitor = new EventTarget();
+    let monitorCallback: DownloadOptions['monitor'];
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         availability: vi.fn<() => Promise<string>>(async () => 'downloadable'),
         create: vi.fn<CreateMock>(async (options) => {
-          monitor = options?.monitor;
+          monitorCallback = options?.monitor;
+          expect(options?.monitor).toBeTypeOf('function');
           expect(options?.signal).toBeInstanceOf(AbortSignal);
-          options?.monitor?.dispatchEvent(progressEvent(25, 100));
-          options?.monitor?.dispatchEvent(progressEvent(0.5));
-          options?.monitor?.dispatchEvent(progressEvent(3, 1));
+          options?.monitor?.(fakeMonitor);
+          fakeMonitor.dispatchEvent(progressEvent(25, 100));
+          fakeMonitor.dispatchEvent(progressEvent(0.5));
+          fakeMonitor.dispatchEvent(progressEvent(3, 1));
           return { prompt: vi.fn<PromptMock>(async () => 'none'), destroy };
         }),
-      },
+      }),
     });
     const progress: number[] = [];
     await new ChromeBuiltinAiProvider().ensureModelReady(
       (value) => progress.push(value),
       new AbortController().signal,
     );
-    expect(monitor).toBeInstanceOf(EventTarget);
+    expect(monitorCallback).toBeTypeOf('function');
     expect(progress).toEqual([0.25, 0.5, 1]);
     expect(destroy).toHaveBeenCalledTimes(1);
   });
@@ -121,17 +151,18 @@ describe('ChromeBuiltinAiProvider.ensureModelReady', () => {
     const controller = new AbortController();
     const destroy = vi.fn<() => void>();
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         availability: vi.fn<() => Promise<string>>(async () => 'downloadable'),
         create: vi.fn<CreateMock>(
           (options) =>
             new Promise((resolve) => {
+              options?.monitor?.(new EventTarget());
               options?.signal?.addEventListener('abort', () => {
                 resolve({ prompt: vi.fn<PromptMock>(async () => 'none'), destroy });
               });
             }),
         ),
-      },
+      }),
     });
     const pending = new ChromeBuiltinAiProvider().ensureModelReady(
       vi.fn<(progress: number) => void>(),
@@ -148,10 +179,10 @@ describe('ChromeBuiltinAiProvider.ensureModelReady', () => {
   it('rejects immediately when the signal is already aborted', async () => {
     const create = vi.fn<CreateMock>();
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         availability: vi.fn<() => Promise<string>>(async () => 'downloadable'),
         create,
-      },
+      }),
     });
     const controller = new AbortController();
     controller.abort();
@@ -170,7 +201,9 @@ describe('ChromeBuiltinAiProvider.classify', () => {
     const destroy = vi.fn<() => void>();
     const prompt = vi.fn<PromptMock>(async () => '  "development"  ');
     stubAiGlobals({
-      LanguageModel: { create: vi.fn<CreateMock>(async () => ({ prompt, destroy })) },
+      LanguageModel: languageModelGlobal({
+        create: vi.fn<CreateMock>(async () => ({ prompt, destroy })),
+      }),
     });
     const provider = new ChromeBuiltinAiProvider();
     await expect(
@@ -196,9 +229,9 @@ describe('ChromeBuiltinAiProvider.classify', () => {
   it('returns null for "none" and hallucinated category IDs', async () => {
     const prompt = vi.fn<PromptMock>(async () => 'none');
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         create: vi.fn<CreateMock>(async () => ({ prompt, destroy: vi.fn<() => void>() })),
-      },
+      }),
     });
     const provider = new ChromeBuiltinAiProvider();
     await expect(
@@ -219,14 +252,14 @@ describe('ChromeBuiltinAiProvider.classify', () => {
   it('returns null and destroys the session when the provider throws', async () => {
     const destroy = vi.fn<() => void>();
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         create: vi.fn<CreateMock>(async () => ({
           prompt: vi.fn<PromptMock>(async () => {
             throw new Error('model crashed');
           }),
           destroy,
         })),
-      },
+      }),
     });
     await expect(
       new ChromeBuiltinAiProvider().classify({
@@ -238,11 +271,11 @@ describe('ChromeBuiltinAiProvider.classify', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
 
     stubAiGlobals({
-      LanguageModel: {
+      LanguageModel: languageModelGlobal({
         create: vi.fn<CreateMock>(async () => {
           throw new Error('create failed');
         }),
-      },
+      }),
     });
     await expect(
       new ChromeBuiltinAiProvider().classify({

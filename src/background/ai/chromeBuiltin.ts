@@ -11,8 +11,10 @@ interface LanguageModelSession {
   destroy?: () => void | Promise<void>;
 }
 
+type LanguageModelMonitorCallback = (monitor: EventTarget) => void;
+
 interface LanguageModelCreateOptions {
-  monitor?: EventTarget;
+  monitor?: LanguageModelMonitorCallback;
   signal?: AbortSignal;
 }
 
@@ -33,7 +35,8 @@ export const AI_UNAVAILABLE_REASON =
 function getLanguageModelApi(): LanguageModelApi | undefined {
   const scope = globalThis as unknown as LanguageModelGlobal;
   const api = scope.LanguageModel ?? scope.ai?.languageModel;
-  return api !== null && typeof api === 'object' ? api : undefined;
+  const kind = typeof api;
+  return api != null && (kind === 'object' || kind === 'function') ? api : undefined;
 }
 
 function unavailableStatus(): AiAvailabilityStatus {
@@ -171,12 +174,19 @@ export class ChromeBuiltinAiProvider implements CategoryAiProvider {
       throw new Error(AI_UNAVAILABLE_REASON);
     }
 
-    const monitor = new EventTarget();
+    let active = true;
+    let browserMonitor: EventTarget | undefined;
     const handleProgress = (event: Event) => {
+      if (!active) return;
       const progress = computeProgress(event);
       if (progress !== null) onProgress(progress);
     };
-    monitor.addEventListener('downloadprogress', handleProgress);
+    const monitor: LanguageModelMonitorCallback = (providedMonitor) => {
+      if (!active || typeof providedMonitor?.addEventListener !== 'function') return;
+      browserMonitor?.removeEventListener('downloadprogress', handleProgress);
+      browserMonitor = providedMonitor;
+      browserMonitor.addEventListener('downloadprogress', handleProgress);
+    };
 
     let session: LanguageModelSession | undefined;
     try {
@@ -218,7 +228,8 @@ export class ChromeBuiltinAiProvider implements CategoryAiProvider {
       await destroySession(session);
       session = undefined;
     } finally {
-      monitor.removeEventListener('downloadprogress', handleProgress);
+      active = false;
+      browserMonitor?.removeEventListener('downloadprogress', handleProgress);
       if (session) {
         const temporary = session;
         session = undefined;
