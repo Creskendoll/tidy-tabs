@@ -16,7 +16,8 @@ const STRATEGIES: Array<{ id: GroupingStrategy; label: string; description: stri
   {
     id: 'category',
     label: 'Site Category',
-    description: 'Group tabs by category using domain rules and site signals.',
+    description:
+      'Group tabs by category using your domain rules, tab URL/title keywords, and optional Local AI — no scripting permission or extra host prompt needed.',
   },
 ];
 
@@ -69,6 +70,14 @@ export default function StrategySection() {
             );
           })}
         </div>
+
+        {settings.strategy === 'category' ? (
+          <p className="text-xs opacity-70">
+            Site Category checks your domain rules first, then matches keywords from the tab URL and
+            title, and finally uses Local AI when enabled. It only reads tab URL and title — Chrome
+            does not need a scripting permission prompt.
+          </p>
+        ) : null}
 
         <div className="grid gap-4 md:grid-cols-2">
           <label className="flex flex-col gap-2">

@@ -8,7 +8,7 @@ import {
   formatGroupName,
   getTldCollidingDomains,
 } from '../shared/naming';
-import { planGroups } from '../shared/strategies';
+import { findDomainOverrideRule, planGroups } from '../shared/strategies';
 import type {
   ChromeGroupColor,
   ExtensionSettings,
@@ -26,6 +26,7 @@ import {
   removeManagedGroup,
   updateManagedGroup,
 } from './managedGroups';
+import { extractTabSignals } from './metadata';
 import { getSettings } from './storage';
 
 const TAB_GROUP_ID_NONE = -1;
@@ -70,6 +71,7 @@ function buildPlanTabs(
   windowId: number,
   liveIds: Set<number>,
   managed: Record<string, ManagedGroupRecord>,
+  settings: ExtensionSettings,
 ): StrategyTab[] {
   const planTabs: StrategyTab[] = [];
   for (const tab of tabs) {
@@ -81,6 +83,21 @@ function buildPlanTabs(
       const record = managed[String(groupId)];
       if (!record || record.windowId !== windowId || !liveIds.has(groupId)) continue;
     }
+
+    if (settings.strategy === 'category') {
+      const parsed = parseTabUrl(url);
+      if (!parsed) continue;
+      const ruleMatched =
+        settings.domainOverridesEnabled &&
+        findDomainOverrideRule(parsed.hostname, settings.domainRules ?? []) !== undefined;
+      if (!ruleMatched) {
+        const signals = extractTabSignals(tab);
+        if (!signals) continue;
+        planTabs.push({ tabId: tab.id, url, title: tab.title, pinned: false, signals });
+        continue;
+      }
+    }
+
     planTabs.push({ tabId: tab.id, url, title: tab.title, pinned: false });
   }
   return planTabs;
@@ -349,7 +366,7 @@ export async function groupWindowNow(
     ]);
     const liveIds = new Set(liveGroupIds(liveGroups));
     const managed = await reconcileManagedGroups(windowId, [...liveIds]);
-    const tabsForPlan = buildPlanTabs(allTabs, windowId, liveIds, managed);
+    const tabsForPlan = buildPlanTabs(allTabs, windowId, liveIds, managed, settings);
     const plan = planGroups(tabsForPlan, settings);
     await applyPlanToWindow(windowId, allTabs, liveGroups, managed, plan, settings);
     const groupedTabCount = plan.groups.reduce((sum, group) => sum + group.tabIds.length, 0);
@@ -413,7 +430,7 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
     const inUserGroup = currentGroupId >= 0 && !inManagedGroup;
     if (inUserGroup) return;
 
-    const plan = planGroups(buildPlanTabs(tabs, windowId, liveIds, managed), settings);
+    const plan = planGroups(buildPlanTabs(tabs, windowId, liveIds, managed, settings), settings);
     const plannedGroup = plan.groups.find((group) => group.tabIds.includes(tab.id!));
     const newKey = plannedGroup?.groupKey ?? null;
 

@@ -1,48 +1,22 @@
 import { getCategoryLabel, getDefaultCategoryLabel } from '../categories';
 import { formatGroupName } from '../naming';
-import type {
-  DomainCategoryRule,
-  ExtensionSettings,
-  GroupPlan,
-  PlannedGroup,
-  StrategyTab,
-} from '../types';
+import type { ExtensionSettings, GroupPlan, PlannedGroup, StrategyTab } from '../types';
 import { parseTabUrl } from '../url';
+import {
+  findDomainOverrideRule,
+  planCategoryGroups,
+  planCategoryGroupsAsync,
+  type CategoryStrategyOptions,
+} from './category';
 import { planDomainGroups } from './domain';
 import { planSubdirectoryGroups } from './subdirectory';
+
+export { findDomainOverrideRule, planCategoryGroups, planCategoryGroupsAsync };
+export type { CategoryStrategyOptions };
 
 interface OverridePlan {
   groups: PlannedGroup[];
   matchedTabIds: Set<number>;
-}
-
-function normalizeRuleDomain(domain: string): string {
-  return domain.trim().toLowerCase().replace(/\.$/, '');
-}
-
-export function findDomainOverrideRule(
-  hostname: string,
-  rules: DomainCategoryRule[],
-): DomainCategoryRule | undefined {
-  const host = hostname.trim().toLowerCase();
-  let exact: DomainCategoryRule | undefined;
-  let suffix: DomainCategoryRule | undefined;
-  let suffixLength = -1;
-
-  for (const rule of rules) {
-    const domain = normalizeRuleDomain(rule.domain);
-    if (!domain) continue;
-    if (host === domain) {
-      if (!exact) exact = rule;
-      continue;
-    }
-    if (rule.includeSubdomains && host.endsWith(`.${domain}`) && domain.length > suffixLength) {
-      suffix = rule;
-      suffixLength = domain.length;
-    }
-  }
-
-  return exact ?? suffix;
 }
 
 export function planDomainOverrides(
@@ -94,12 +68,15 @@ function planWithActiveStrategy(tabs: StrategyTab[], settings: ExtensionSettings
     case 'subdirectory':
       return planSubdirectoryGroups(tabs, settings);
     case 'category':
-      // shortcut: category strategy is wired in CP4.3
-      return { groups: [], ungroupedTabIds: tabs.map((tab) => tab.tabId) };
+      return planCategoryGroups(tabs, settings);
   }
 }
 
 export function planGroups(tabs: StrategyTab[], settings: ExtensionSettings): GroupPlan {
+  if (settings.strategy === 'category') {
+    return planCategoryGroups(tabs, settings);
+  }
+
   const overridePlan: OverridePlan = settings.domainOverridesEnabled
     ? planDomainOverrides(tabs, settings)
     : { groups: [], matchedTabIds: new Set<number>() };
@@ -114,4 +91,15 @@ export function planGroups(tabs: StrategyTab[], settings: ExtensionSettings): Gr
   const ungroupedTabIds = tabs.filter((tab) => !groupedIds.has(tab.tabId)).map((tab) => tab.tabId);
 
   return { groups, ungroupedTabIds };
+}
+
+export async function planGroupsAsync(
+  tabs: StrategyTab[],
+  settings: ExtensionSettings,
+  options: CategoryStrategyOptions = {},
+): Promise<GroupPlan> {
+  if (settings.strategy === 'category') {
+    return planCategoryGroupsAsync(tabs, settings, options);
+  }
+  return planGroups(tabs, settings);
 }
