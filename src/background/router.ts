@@ -4,10 +4,11 @@ import {
   dissolveSmallManagedGroups,
   getWindowSnapshot,
   groupWindowNow,
+  refreshManagedGroupTitles,
   resolveWindowId,
   withWindowLock,
 } from './executor';
-import { getManagedGroups, removeManagedGroup } from './managedGroups';
+import { getManagedGroups, removeManagedGroup, updateManagedGroup } from './managedGroups';
 import { getSettings, updateSettings } from './storage';
 
 async function getManagedRecord(groupId: number): Promise<ManagedGroupRecord | undefined> {
@@ -52,6 +53,9 @@ export async function handleMessage(request: BackgroundRequest): Promise<Backgro
         }
         try {
           const settings = await updateSettings(patch);
+          if (patch.naming !== undefined) {
+            await refreshManagedGroupTitles(settings);
+          }
           return { ok: true, data: settings };
         } catch (error) {
           if (error instanceof RangeError) {
@@ -86,7 +90,14 @@ export async function handleMessage(request: BackgroundRequest): Promise<Backgro
       case 'RENAME_MANAGED_GROUP': {
         const record = await getManagedRecord(request.groupId);
         if (!record) return groupNotManaged(request.groupId);
+        let defaultTitle = record.defaultTitle;
+        if (defaultTitle === undefined) {
+          const liveGroups = await chrome.tabGroups.query({ windowId: record.windowId });
+          defaultTitle = liveGroups.find((group) => group.id === request.groupId)?.title ?? '';
+        }
         const updated = await chrome.tabGroups.update(request.groupId, { title: request.title });
+        const customTitle = request.title !== defaultTitle;
+        await updateManagedGroup(request.groupId, { defaultTitle, customTitle });
         return { ok: true, data: updated };
       }
       case 'RECOLOR_MANAGED_GROUP': {

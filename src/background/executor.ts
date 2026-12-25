@@ -1,5 +1,13 @@
 import type { BackgroundResponse, GroupNowResult, WindowGroupSnapshot } from '../shared/messages';
+import { getCategoryLabel, getDefaultCategoryLabel } from '../shared/categories';
 import { assignGroupColor } from '../shared/colors';
+import {
+  applyTldDisambiguation,
+  capitalize,
+  formatDomainLabel,
+  formatGroupName,
+  getTldCollidingDomains,
+} from '../shared/naming';
 import { planGroups } from '../shared/strategies';
 import type {
   ChromeGroupColor,
@@ -9,13 +17,14 @@ import type {
   PlannedGroup,
   StrategyTab,
 } from '../shared/types';
-import { isEligibleUrl } from '../shared/url';
+import { isEligibleUrl, parseTabUrl, type ParsedTabUrl } from '../shared/url';
 import {
   clearManagedGroupsForWindow,
   getManagedGroups,
   reconcileManagedGroups,
   registerManagedGroup,
   removeManagedGroup,
+  updateManagedGroup,
 } from './managedGroups';
 import { getSettings } from './storage';
 
@@ -138,10 +147,15 @@ async function applyPlanToWindow(
       const live = liveById.get(existing.groupId);
       const color = pickGroupColor(group, settings, colorsExcluding(existing.groupId));
       const updates: { title?: string; color?: ChromeGroupColor } = {};
-      if (!live || (live.title ?? '') !== group.title) updates.title = group.title;
+      if (!existing.customTitle && (!live || (live.title ?? '') !== group.title)) {
+        updates.title = group.title;
+      }
       if (!live || (live.color ?? '') !== color) updates.color = color;
       if (updates.title !== undefined || updates.color !== undefined) {
         await chrome.tabGroups.update(existing.groupId, updates);
+      }
+      if (existing.defaultTitle !== group.title) {
+        await updateManagedGroup(existing.groupId, { defaultTitle: group.title });
       }
       colorByGroupId.set(existing.groupId, color);
     } else {
@@ -158,6 +172,7 @@ async function applyPlanToWindow(
         groupKey: group.groupKey,
         strategy: group.strategy ?? settings.strategy,
         createdAt: Date.now(),
+        defaultTitle: group.title,
       });
     }
   }
@@ -189,6 +204,131 @@ async function applyPlanToWindow(
     }
     await removeManagedGroup(record.groupId);
   }
+}
+
+function recomputeManagedTitles(
+  records: ManagedGroupRecord[],
+  liveTabs: chrome.tabs.Tab[],
+  settings: ExtensionSettings,
+): Map<number, string> {
+  const membersByGroup = new Map<number, chrome.tabs.Tab[]>();
+  for (const record of records) membersByGroup.set(record.groupId, []);
+  for (const tab of liveTabs) {
+    if (tab.groupId === undefined || tab.groupId === TAB_GROUP_ID_NONE) continue;
+    membersByGroup.get(tab.groupId)?.push(tab);
+  }
+
+  const prepared = records.map((record) => {
+    const members = membersByGroup.get(record.groupId) ?? [];
+    let parsed: ParsedTabUrl | null = null;
+    for (const tab of members) {
+      parsed = parseTabUrl(tab.url);
+      if (parsed) break;
+    }
+    return { record, count: members.length, parsed };
+  });
+
+  const collidingByStrategy = new Map<string, Set<string>>();
+  for (const strategy of ['domain', 'subdirectory'] as const) {
+    const entries = prepared
+      .filter((item) => item.record.strategy === strategy && item.parsed)
+      .map((item) => ({
+        domain: formatDomainLabel(item.parsed!),
+        tld: item.parsed!.publicSuffix,
+      }));
+    collidingByStrategy.set(strategy, getTldCollidingDomains(entries));
+  }
+
+  const titles = new Map<number, string>();
+  for (const { record, count, parsed } of prepared) {
+    if (record.strategy === 'override' || record.strategy === 'category') {
+      const categoryId = record.groupKey.startsWith('cat:')
+        ? record.groupKey.slice(4)
+        : record.groupKey;
+      const category = settings.categories.find((candidate) => candidate.id === categoryId);
+      const label = category ? getCategoryLabel(category) : getDefaultCategoryLabel(categoryId);
+      titles.set(
+        record.groupId,
+        formatGroupName(
+          settings.naming.category,
+          { category: label, count },
+          settings.naming.separator,
+        ),
+      );
+      continue;
+    }
+    if (!parsed) continue;
+    const template =
+      record.strategy === 'domain' ? settings.naming.domain : settings.naming.subdirectory;
+    const colliding = collidingByStrategy.get(record.strategy) ?? new Set<string>();
+    const domain = applyTldDisambiguation(
+      formatDomainLabel(parsed),
+      parsed.publicSuffix,
+      template,
+      colliding,
+    );
+    const slash = record.groupKey.indexOf('/');
+    const lastSegment =
+      slash >= 0
+        ? record.groupKey
+            .slice(slash + 1)
+            .split('/')
+            .filter(Boolean)
+            .pop()
+        : undefined;
+    titles.set(
+      record.groupId,
+      formatGroupName(
+        template,
+        {
+          domain,
+          tld: parsed.publicSuffix,
+          subdomain: parsed.subdomain,
+          pathSegment:
+            record.strategy === 'subdirectory' && lastSegment ? capitalize(lastSegment) : '',
+          category: '',
+          count,
+        },
+        settings.naming.separator,
+      ),
+    );
+  }
+  return titles;
+}
+
+export async function refreshManagedGroupTitles(settings: ExtensionSettings): Promise<void> {
+  if (!settings.enabled) return;
+  const records = await getManagedGroups();
+  const windowIds = [...new Set(Object.values(records).map((record) => record.windowId))];
+  await Promise.all(
+    windowIds.map((windowId) =>
+      withWindowLock(windowId, async () => {
+        const [liveGroups, liveTabs] = await Promise.all([
+          chrome.tabGroups.query({ windowId }),
+          chrome.tabs.query({ windowId }),
+        ]);
+        const liveIds = new Set(liveGroupIds(liveGroups));
+        const liveById = new Map(liveGroups.map((group) => [group.id, group]));
+        const reconciled = await reconcileManagedGroups(windowId, [...liveIds]);
+        const managedInWindow = Object.values(reconciled).filter(
+          (record) => record.windowId === windowId && liveIds.has(record.groupId),
+        );
+        if (managedInWindow.length === 0) return;
+        const titles = recomputeManagedTitles(managedInWindow, liveTabs, settings);
+        for (const record of managedInWindow) {
+          const title = titles.get(record.groupId);
+          if (title === undefined) continue;
+          if (record.defaultTitle !== title) {
+            await updateManagedGroup(record.groupId, { defaultTitle: title });
+          }
+          if (record.customTitle) continue;
+          if (title !== (liveById.get(record.groupId)?.title ?? '')) {
+            await chrome.tabGroups.update(record.groupId, { title });
+          }
+        }
+      }),
+    ),
+  );
 }
 
 export async function groupWindowNow(
@@ -325,10 +465,15 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
       const live = liveById.get(existing.groupId);
       const color = pickGroupColor(planned, settings, colorsExcluding(existing.groupId));
       const updates: { title?: string; color?: ChromeGroupColor } = {};
-      if (!live || (live.title ?? '') !== planned.title) updates.title = planned.title;
+      if (!existing.customTitle && (!live || (live.title ?? '') !== planned.title)) {
+        updates.title = planned.title;
+      }
       if (!live || (live.color ?? '') !== color) updates.color = color;
       if (updates.title !== undefined || updates.color !== undefined) {
         await chrome.tabGroups.update(existing.groupId, updates);
+      }
+      if (existing.defaultTitle !== planned.title) {
+        await updateManagedGroup(existing.groupId, { defaultTitle: planned.title });
       }
       colorByGroupId.set(existing.groupId, color);
     }
@@ -345,6 +490,7 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
       groupKey: newKey,
       strategy: plannedGroup.strategy ?? settings.strategy,
       createdAt: Date.now(),
+      defaultTitle: plannedGroup.title,
     });
   });
 }
@@ -399,6 +545,7 @@ export async function getWindowSnapshot(windowId: number): Promise<WindowGroupSn
       collapsed: group.collapsed === true,
       managedByTidyTabs: record !== undefined,
       ...(record !== undefined ? { groupKey: record.groupKey } : {}),
+      ...(record?.defaultTitle !== undefined ? { defaultTitle: record.defaultTitle } : {}),
       tabs: groupTabs,
     };
   });

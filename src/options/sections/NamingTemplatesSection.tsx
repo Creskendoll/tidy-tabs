@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatGroupName, type GroupNameContext } from '../../shared/naming';
 import { DEFAULT_SETTINGS, type ExtensionSettings, type NamingTemplates } from '../../shared/types';
 import { useSettings } from '../../ui/useSettings';
@@ -53,14 +53,26 @@ interface NamingTemplateEditorProps {
   updateSettings: (patch: Partial<ExtensionSettings>) => Promise<ExtensionSettings | null>;
 }
 
-function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTemplateEditorProps) {
+export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTemplateEditorProps) {
   const [naming, setNaming] = useState<NamingTemplates>(initialNaming);
   const [activeField, setActiveField] = useState<TemplateField>('subdirectory');
   const inputs = useRef<Partial<Record<TemplateField, HTMLInputElement | null>>>({});
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (persistTimer.current !== null) clearTimeout(persistTimer.current);
+    },
+    [],
+  );
 
   function persist(next: NamingTemplates) {
     setNaming(next);
-    void updateSettings({ naming: next });
+    if (persistTimer.current !== null) clearTimeout(persistTimer.current);
+    persistTimer.current = setTimeout(() => {
+      persistTimer.current = null;
+      void updateSettings({ naming: next });
+    }, 150);
   }
 
   function updateField(field: TemplateField, value: string) {
@@ -115,13 +127,15 @@ function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTemplateE
             value={naming.separator}
             onChange={(event) => persist({ ...naming, separator: event.target.value })}
           />
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => persist({ ...naming, separator: DEFAULT_SETTINGS.naming.separator })}
-          >
-            Reset separator
-          </button>
+          {naming.separator !== DEFAULT_SETTINGS.naming.separator ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => persist({ ...naming, separator: DEFAULT_SETTINGS.naming.separator })}
+            >
+              Reset separator
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -150,13 +164,15 @@ function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTemplateE
                     onFocus={() => setActiveField(field)}
                     onChange={(event) => updateField(field, event.target.value)}
                   />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => resetField(field)}
-                  >
-                    Reset to default
-                  </button>
+                  {naming[field] !== DEFAULT_SETTINGS.naming[field] ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => resetField(field)}
+                    >
+                      Reset to default
+                    </button>
+                  ) : null}
                 </div>
                 <div className="rounded-box bg-base-200 px-3 py-2 text-sm">
                   <span className="opacity-60">Preview: </span>
@@ -180,8 +196,8 @@ export default function NamingTemplatesSection() {
         <div>
           <h2 className="card-title text-xl">Naming Templates</h2>
           <p className="text-sm opacity-70">
-            Customize group titles. Changes apply to future groupings without reorganizing open
-            tabs.
+            Customize group titles. Changes immediately update existing managed group titles without
+            moving or regrouping open tabs.
           </p>
         </div>
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleMessage } from '../../src/background/router';
 import { MANAGED_GROUPS_KEY, SETTINGS_KEY } from '../../src/background/storage';
+import type { WindowGroupSnapshot } from '../../src/shared/messages';
 import {
   DEFAULT_SETTINGS,
   type ExtensionSettings,
@@ -337,6 +338,181 @@ describe('CP3.2 managed group router actions', () => {
     expect(h.getTab(c.id).groupId).toBe(200);
     expect(h.getGroup(200)).toBeDefined();
     expect(Object.keys(h.managedRecords())).toEqual(['200']);
+  });
+
+  it('refreshes managed group titles on naming updates without moving tabs or touching user groups', async () => {
+    const h = setup(
+      { minTabsPerGroup: 2, enabled: true },
+      {
+        '200': { ...managedRecord(200), defaultTitle: 'Example' },
+        '201': {
+          ...managedRecord(201),
+          groupKey: 'domain:example.de',
+          defaultTitle: 'Example.de',
+          customTitle: true,
+        },
+      },
+    );
+    h.addGroup({ id: 200, title: 'Example' });
+    h.addGroup({ id: 201, title: 'My Custom' });
+    h.addGroup({ id: 500, title: 'Manual' });
+    const a = h.addTab({ url: 'https://example.com/a', groupId: 200 });
+    const b = h.addTab({ url: 'https://example.com/b', groupId: 200 });
+    const c = h.addTab({ url: 'https://example.de/a', groupId: 201 });
+    const d = h.addTab({ url: 'https://example.de/b', groupId: 201 });
+    const u1 = h.addTab({ url: 'https://user.org/a', groupId: 500 });
+    const u2 = h.addTab({ url: 'https://user.org/b', groupId: 500 });
+
+    const result = await handleMessage({
+      type: 'UPDATE_SETTINGS',
+      patch: { naming: { ...DEFAULT_SETTINGS.naming, domain: '{domain} [{count}]' } },
+    });
+    expect(result.ok).toBe(true);
+
+    expect(h.getGroup(200)?.title).toBe('Example.com [2]');
+    expect(h.getGroup(201)?.title).toBe('My Custom');
+    expect(h.getGroup(500)?.title).toBe('Manual');
+    expect(h.updateGroup).toHaveBeenCalledWith(200, { title: 'Example.com [2]' });
+    expect(h.updateGroup).not.toHaveBeenCalledWith(201, expect.anything());
+    expect(h.updateGroup).not.toHaveBeenCalledWith(500, expect.anything());
+    expect(h.ungroupTabs).not.toHaveBeenCalled();
+    expect(h.getTab(a.id).groupId).toBe(200);
+    expect(h.getTab(b.id).groupId).toBe(200);
+    expect(h.getTab(c.id).groupId).toBe(201);
+    expect(h.getTab(d.id).groupId).toBe(201);
+    expect(h.getTab(u1.id).groupId).toBe(500);
+    expect(h.getTab(u2.id).groupId).toBe(500);
+    expect(h.managedRecords()['200']).toMatchObject({ defaultTitle: 'Example.com [2]' });
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Example.de [2]',
+      customTitle: true,
+    });
+    expect(h.managedRecords()['500']).toBeUndefined();
+  });
+
+  it('skips managed group title refreshes while the extension is disabled', async () => {
+    const h = setup(
+      { minTabsPerGroup: 2, enabled: false },
+      { '200': { ...managedRecord(200), defaultTitle: 'Example' } },
+    );
+    h.addGroup({ id: 200, title: 'Example' });
+    h.addTab({ url: 'https://example.com/a', groupId: 200 });
+    h.addTab({ url: 'https://example.com/b', groupId: 200 });
+
+    const result = await handleMessage({
+      type: 'UPDATE_SETTINGS',
+      patch: { naming: { ...DEFAULT_SETTINGS.naming, domain: '{domain} [{count}]' } },
+    });
+    expect(result.ok).toBe(true);
+    expect(h.getGroup(200)?.title).toBe('Example');
+    expect(h.updateGroup).not.toHaveBeenCalled();
+  });
+
+  it('records defaultTitle and customTitle across manual renames and resets', async () => {
+    const h = setup(
+      { minTabsPerGroup: 2 },
+      {
+        '200': { ...managedRecord(200), defaultTitle: 'Example' },
+        '201': managedRecord(201),
+      },
+    );
+    h.addGroup({ id: 200, title: 'Example' });
+    h.addGroup({ id: 201, title: 'Legacy Title' });
+    h.addTab({ url: 'https://example.com/a', groupId: 200 });
+    h.addTab({ url: 'https://example.com/b', groupId: 201 });
+
+    const customRename = await handleMessage({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId: 200,
+      title: 'Custom',
+    });
+    expect(customRename.ok).toBe(true);
+    expect(h.managedRecords()['200']).toMatchObject({
+      defaultTitle: 'Example',
+      customTitle: true,
+    });
+
+    const reset = await handleMessage({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId: 200,
+      title: 'Example',
+    });
+    expect(reset.ok).toBe(true);
+    expect(h.managedRecords()['200']).toMatchObject({
+      defaultTitle: 'Example',
+      customTitle: false,
+    });
+
+    const legacyRename = await handleMessage({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId: 201,
+      title: 'New Name',
+    });
+    expect(legacyRename.ok).toBe(true);
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Legacy Title',
+      customTitle: true,
+    });
+
+    const legacyReset = await handleMessage({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId: 201,
+      title: 'Legacy Title',
+    });
+    expect(legacyReset.ok).toBe(true);
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Legacy Title',
+      customTitle: false,
+    });
+  });
+
+  it('does not mark a legacy group custom when renamed back to its existing live title', async () => {
+    const h = setup({ minTabsPerGroup: 2 }, { '201': managedRecord(201) });
+    h.addGroup({ id: 201, title: 'Legacy Title' });
+    h.addTab({ url: 'https://example.com/a', groupId: 201 });
+    h.addTab({ url: 'https://example.com/b', groupId: 201 });
+
+    const sameTitle = await handleMessage({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId: 201,
+      title: 'Legacy Title',
+    });
+    expect(sameTitle.ok).toBe(true);
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Legacy Title',
+      customTitle: false,
+    });
+
+    const update = await handleMessage({
+      type: 'UPDATE_SETTINGS',
+      patch: { naming: { ...DEFAULT_SETTINGS.naming, domain: '{domain} [{count}]' } },
+    });
+    expect(update.ok).toBe(true);
+    expect(h.updateGroup).toHaveBeenLastCalledWith(201, { title: 'Example [2]' });
+    expect(h.getGroup(201)?.title).toBe('Example [2]');
+    expect(h.managedRecords()['201']).toMatchObject({
+      defaultTitle: 'Example [2]',
+      customTitle: false,
+    });
+  });
+
+  it('exposes defaultTitle on managed groups in window snapshots', async () => {
+    const h = setup(
+      { minTabsPerGroup: 2 },
+      { '200': { ...managedRecord(200), defaultTitle: 'Example' } },
+    );
+    h.addGroup({ id: 200, title: 'Custom' });
+    h.addTab({ url: 'https://example.com/a', groupId: 200 });
+
+    const result = await handleMessage({ type: 'GET_WINDOW_SNAPSHOT', windowId: 1 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('Expected snapshot success');
+    const snapshot = result.data as WindowGroupSnapshot;
+    expect(snapshot.groups[0]).toMatchObject({
+      groupId: 200,
+      title: 'Custom',
+      defaultTitle: 'Example',
+    });
   });
 
   it('focuses a tab and its window for both managed and user-created groups', async () => {

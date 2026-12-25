@@ -1,25 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BackgroundRequest, WindowGroupSnapshot } from '../../shared/messages';
-import { CHROME_GROUP_COLORS, type ChromeGroupColor } from '../../shared/types';
+import { CHROME_COLOR_HEX, ColorPicker } from '../../ui/ColorPicker';
 import { sendBackgroundRequest } from '../../ui/useSettings';
 
-const COLOR_HEX: Record<ChromeGroupColor, string> = {
-  grey: '#5f6368',
-  blue: '#1a73e8',
-  red: '#d93025',
-  yellow: '#f9ab00',
-  green: '#188038',
-  pink: '#d01884',
-  purple: '#a142f4',
-  cyan: '#007b83',
-  orange: '#fa903e',
-};
+export function normalizeGroupTitle(value: string): string | null {
+  const title = value.trim();
+  return title.length > 0 ? title : null;
+}
 
-export default function GroupedTabsSection() {
-  const [snapshot, setSnapshot] = useState<WindowGroupSnapshot | null>(null);
+export function shouldShowReset(displayedTitle: string, defaultTitle: string | undefined): boolean {
+  return Boolean(defaultTitle) && displayedTitle !== defaultTitle;
+}
+
+export default function GroupedTabsSection({
+  initialSnapshot,
+}: {
+  initialSnapshot?: WindowGroupSnapshot;
+}) {
+  const [snapshot, setSnapshot] = useState<WindowGroupSnapshot | null>(initialSnapshot ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [titles, setTitles] = useState<Record<number, string>>({});
+  const renameTimers = useRef<Partial<Record<number, ReturnType<typeof setTimeout>>>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -82,6 +84,15 @@ export default function GroupedTabsSection() {
     };
   }, [refresh]);
 
+  useEffect(
+    () => () => {
+      for (const timer of Object.values(renameTimers.current)) {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    },
+    [],
+  );
+
   async function runAction(request: BackgroundRequest): Promise<boolean> {
     const response = await sendBackgroundRequest<unknown>(request);
     if (!response.ok) {
@@ -93,17 +104,57 @@ export default function GroupedTabsSection() {
     return true;
   }
 
-  async function renameGroup(groupId: number, currentTitle: string) {
-    const title = (titles[groupId] ?? currentTitle).trim();
-    if (!title) return;
-    const ok = await runAction({ type: 'RENAME_MANAGED_GROUP', groupId, title });
-    if (ok) {
-      setTitles((previous) => {
-        const next = { ...previous };
-        delete next[groupId];
-        return next;
-      });
+  async function renameGroup(groupId: number, rawTitle: string): Promise<boolean> {
+    const title = normalizeGroupTitle(rawTitle);
+    if (!title) return false;
+    const response = await sendBackgroundRequest<unknown>({
+      type: 'RENAME_MANAGED_GROUP',
+      groupId,
+      title,
+    });
+    if (!response.ok) {
+      setError(response.error.message);
+      return false;
     }
+    setError(null);
+    await refresh();
+    setTitles((previous) => {
+      if (normalizeGroupTitle(previous[groupId] ?? '') !== title) return previous;
+      const next = { ...previous };
+      delete next[groupId];
+      return next;
+    });
+    return true;
+  }
+
+  function handleTitleChange(groupId: number, value: string) {
+    setTitles((previous) => ({ ...previous, [groupId]: value }));
+    const existingTimer = renameTimers.current[groupId];
+    if (existingTimer !== undefined) clearTimeout(existingTimer);
+    if (!normalizeGroupTitle(value)) {
+      delete renameTimers.current[groupId];
+      return;
+    }
+    renameTimers.current[groupId] = setTimeout(() => {
+      delete renameTimers.current[groupId];
+      void renameGroup(groupId, value);
+    }, 150);
+  }
+
+  function resetGroupTitle(groupId: number, defaultTitle: string | undefined) {
+    if (!defaultTitle) return;
+    const existingTimer = renameTimers.current[groupId];
+    if (existingTimer !== undefined) {
+      clearTimeout(existingTimer);
+      delete renameTimers.current[groupId];
+    }
+    setTitles((previous) => {
+      if (!(groupId in previous)) return previous;
+      const next = { ...previous };
+      delete next[groupId];
+      return next;
+    });
+    void renameGroup(groupId, defaultTitle);
   }
 
   return (
@@ -150,6 +201,8 @@ export default function GroupedTabsSection() {
               <div className="space-y-3">
                 {snapshot.groups.map((group) => {
                   const managed = group.managedByTidyTabs;
+                  const displayedTitle = titles[group.groupId] ?? group.title;
+                  const showReset = managed && shouldShowReset(displayedTitle, group.defaultTitle);
                   return (
                     <article key={group.groupId} className="rounded-box border border-base-300 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -158,7 +211,7 @@ export default function GroupedTabsSection() {
                             className="inline-block h-3 w-3 rounded-full"
                             aria-hidden="true"
                             style={{
-                              backgroundColor: COLOR_HEX[group.color] ?? '#5f6368',
+                              backgroundColor: CHROME_COLOR_HEX[group.color] ?? '#5f6368',
                             }}
                           />
                           {managed ? (
@@ -167,21 +220,20 @@ export default function GroupedTabsSection() {
                                 type="text"
                                 className="input input-bordered input-xs w-48"
                                 aria-label="Group title"
-                                value={titles[group.groupId] ?? group.title}
+                                value={displayedTitle}
                                 onChange={(event) =>
-                                  setTitles((previous) => ({
-                                    ...previous,
-                                    [group.groupId]: event.target.value,
-                                  }))
+                                  handleTitleChange(group.groupId, event.target.value)
                                 }
                               />
-                              <button
-                                type="button"
-                                className="btn btn-primary btn-xs"
-                                onClick={() => void renameGroup(group.groupId, group.title)}
-                              >
-                                Rename
-                              </button>
+                              {showReset ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs"
+                                  onClick={() => resetGroupTitle(group.groupId, group.defaultTitle)}
+                                >
+                                  Reset
+                                </button>
+                              ) : null}
                             </div>
                           ) : (
                             <h3 className="font-semibold">{group.title || 'Untitled group'}</h3>
@@ -198,34 +250,17 @@ export default function GroupedTabsSection() {
 
                         {managed ? (
                           <div className="flex flex-wrap items-center gap-2">
-                            <div
-                              className="flex items-center gap-1"
-                              role="group"
-                              aria-label="Group color"
-                            >
-                              {CHROME_GROUP_COLORS.map((color) => (
-                                <button
-                                  key={color}
-                                  type="button"
-                                  aria-label={`Recolor ${color}`}
-                                  title={color}
-                                  aria-pressed={group.color === color}
-                                  className={`btn btn-circle btn-xs h-5 w-5 min-h-0 border-2 ${
-                                    group.color === color
-                                      ? 'border-base-content'
-                                      : 'border-transparent'
-                                  }`}
-                                  style={{ backgroundColor: COLOR_HEX[color] }}
-                                  onClick={() =>
-                                    void runAction({
-                                      type: 'RECOLOR_MANAGED_GROUP',
-                                      groupId: group.groupId,
-                                      color,
-                                    })
-                                  }
-                                />
-                              ))}
-                            </div>
+                            <ColorPicker
+                              value={group.color}
+                              onChange={(color) =>
+                                void runAction({
+                                  type: 'RECOLOR_MANAGED_GROUP',
+                                  groupId: group.groupId,
+                                  color,
+                                })
+                              }
+                              ariaLabel={`Group color for ${group.title || 'Untitled group'}`}
+                            />
                             <button
                               type="button"
                               className="btn btn-outline btn-error btn-xs"
