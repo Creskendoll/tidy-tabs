@@ -39,25 +39,25 @@
 
 ## Checkpoint 1: Core State, Storage, Lifecycle & Base Domain Strategy
 
-- [ ] **CP1.1** Implement shared data contracts, defaults, URL eligibility/normalization, and `tldts` PSL parser
+- [x] **CP1.1** Implement shared data contracts, defaults, URL eligibility/normalization, and `tldts` PSL parser
   - **blockedBy:** `CP0.2`
   - **Owned files:** `src/shared/types.ts`, `src/shared/messages.ts`, `src/shared/url.ts`, `tests/unit/url.test.ts`
   - **Acceptance criteria:** Exact interfaces & `DEFAULT_SETTINGS` from `docs/data-contracts.md`; `isEligibleUrl()` accepts only `http:`/`https:` and rejects `chrome://`, `chrome-extension://`, `about:`, `devtools://`, `file://`, empty/invalid URLs; `parseTabUrl()` strips `?query` and `#hash` and uses `tldts` (`bbc.co.uk` → `domainWithoutSuffix: "bbc"`, `publicSuffix: "co.uk"`, `registrableDomain: "bbc.co.uk"`).
   - **Verify:** `pnpm run test -- tests/unit/url.test.ts`
 
-- [ ] **CP1.2** Implement Base Domain (`domain`) grouping strategy
+- [x] **CP1.2** Implement Base Domain (`domain`) grouping strategy
   - **blockedBy:** `CP1.1`
   - **Owned files:** `src/shared/strategies/domain.ts`, `tests/unit/domain-strategy.test.ts`
   - **Acceptance criteria:** Passes reference test case (`foo.example.de`, `qwe.example.de/foo/bar`, `example.de/foo/baz` → `domain:example.de` (3 tabs); `asd.com`, `asd.com/baz` → `domain:asd.com` (2 tabs)); supports `respectSubdomains: true | false`; separates `example.com` and `example.de` by full eTLD+1 key; respects `minTabsPerGroup`.
   - **Verify:** `pnpm run test -- tests/unit/domain-strategy.test.ts`
 
-- [ ] **CP1.3** Implement `chrome.storage.local` repository and managed tab-group registry
+- [x] **CP1.3** Implement `chrome.storage.local` repository and managed tab-group registry
   - **blockedBy:** `CP1.1` (can run in parallel with `CP1.2`)
   - **Owned files:** `src/background/storage.ts`, `src/background/managedGroups.ts`, `tests/unit/managed-groups.test.ts`
   - **Acceptance criteria:** Reads/writes `tt_settings` (with `DEFAULT_SETTINGS` merge & validation `minTabsPerGroup >= 2`) and `tt_managed_groups`; `reconcileManagedGroups(windowId, liveGroupIds)` prunes stale group IDs; `isManagedGroup(groupId)` returns `false` for all user-created groups.
   - **Verify:** `pnpm run test -- tests/unit/managed-groups.test.ts`
 
-- [ ] **CP1.4** Implement grouping executor, per-window lock, lifecycle listeners, shortcuts, and message router
+- [x] **CP1.4** Implement grouping executor, per-window lock, lifecycle listeners, shortcuts, and message router
   - **blockedBy:** `CP1.2`, `CP1.3`
   - **Owned files:** `src/background/executor.ts`, `src/background/lifecycle.ts`, `src/background/router.ts`, `src/background/index.ts`, `tests/unit/lifecycle.test.ts`
   - **Acceptance criteria:** Per-window promise queue serializes mutations; enforces orthogonal `enabled` / `autoGrouping` / `strategy`; never modifies pinned tabs or tabs inside user-created groups; auto-groups on navigation when `enabled && autoGrouping` without reorganizing unrelated tabs; dissolves managed groups dropping below `minTabsPerGroup`; handles `chrome.commands.onCommand` (`group-tabs-now`, `toggle-auto-grouping`); handles `GET_SETTINGS`, `UPDATE_SETTINGS`, `GROUP_NOW`, `GET_WINDOW_SNAPSHOT`, `GET_SHORTCUTS`.
