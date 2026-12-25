@@ -588,6 +588,81 @@ describe('grouping executor and lifecycle', () => {
     expect(h.managedRecords()).toEqual({});
   });
 
+  it('groups tabs with the subdirectory strategy reference case', async () => {
+    const h = setup({
+      strategy: 'subdirectory',
+      enabled: true,
+      autoGrouping: false,
+      minTabsPerGroup: 2,
+    });
+    const urls = [
+      'https://example.de',
+      'https://example.de/foo',
+      'https://example.de/foo/bar',
+      'https://example.de/foo/baz',
+      'https://example.de/qwe/faz',
+      'https://asd.com',
+      'https://asd.com',
+      'https://asd.com/bar/baz',
+      'https://asd.com/bar/baz/123',
+    ];
+    urls.forEach((url) => h.addTab({ url }));
+
+    const result = await handleMessage({ type: 'GROUP_NOW', windowId: 1 });
+    expect(result).toMatchObject({
+      ok: true,
+      data: { windowId: 1, groupCount: 3, groupedTabCount: 7 },
+    });
+    expect(
+      h
+        .getGroups()
+        .map((group) => group.title)
+        .sort(),
+    ).toEqual(['Asd', 'Asd • Baz', 'Example • Foo']);
+    expect(h.getTabs().filter((tab) => tab.groupId === -1)).toHaveLength(2);
+  });
+
+  it('auto-groups on navigation for the subdirectory strategy and joins existing groups', async () => {
+    const h = setup({
+      strategy: 'subdirectory',
+      enabled: true,
+      autoGrouping: true,
+      minTabsPerGroup: 2,
+    });
+    const first = h.addTab({ url: 'https://example.de/foo/bar' });
+    const second = h.addTab({ url: 'https://start.example/page' });
+    h.setTabUrl(second.id, 'https://example.de/foo/baz');
+    await h.emitTabUpdated(second.id, { url: 'https://example.de/foo/baz' });
+
+    expect(h.getGroups()).toHaveLength(1);
+    const group = h.getGroups()[0];
+    expect(group.title).toBe('Example • Foo');
+    expect(
+      h
+        .getTabs()
+        .filter((tab) => tab.groupId === group.id)
+        .map((tab) => tab.id)
+        .sort(),
+    ).toEqual([first.id, second.id].sort());
+    expect(Object.values(h.managedRecords())[0]).toMatchObject({
+      groupKey: 'subdir:example.de/foo',
+      strategy: 'subdirectory',
+    });
+
+    const third = h.addTab({ url: 'https://start.example/other' });
+    h.setTabUrl(third.id, 'https://example.de/foo/qux');
+    await h.emitTabUpdated(third.id, { url: 'https://example.de/foo/qux' });
+
+    expect(h.getGroups()).toHaveLength(1);
+    expect(
+      h
+        .getTabs()
+        .filter((tab) => tab.groupId === group.id)
+        .map((tab) => tab.id)
+        .sort(),
+    ).toEqual([first.id, second.id, third.id].sort());
+  });
+
   it('handles shortcut commands without reorganizing existing tabs', async () => {
     const h = setup({ strategy: 'domain', enabled: true, autoGrouping: false, minTabsPerGroup: 2 });
     h.addTab({ url: 'https://example.com/a' });
@@ -670,7 +745,7 @@ describe('message router', () => {
     const user = snapshot.groups.find((group) => !group.managedByTidyTabs);
     expect(managed).toMatchObject({
       title: 'Example',
-      color: 'grey',
+      color: 'blue',
       collapsed: false,
       groupKey: 'domain:example.com',
     });
