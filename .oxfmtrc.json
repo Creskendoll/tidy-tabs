@@ -1,0 +1,11 @@
+{
+  "singleQuote": true,
+  "ignorePatterns": [
+    "docs/**",
+    "openspec/**",
+    ".agents/**",
+    ".claude/**",
+    "README.md",
+    "pnpm-lock.yaml"
+  ]
+}

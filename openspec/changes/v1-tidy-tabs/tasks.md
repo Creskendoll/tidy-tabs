@@ -10,19 +10,19 @@
 
 ## Checkpoint 0: Foundation, Security, CI & Loadable MV3 Shell
 
-- [ ] **CP0.1** Initialize pnpm supply-chain config, `package.json`, TypeScript, Oxlint, Oxfmt, Vitest, Tailwind v4 + DaisyUI v5, and Plain Vite multi-entry MV3 config
+- [x] **CP0.1** Initialize pnpm supply-chain config, `package.json`, TypeScript, Oxlint, Oxfmt, Vitest, Tailwind v4 + DaisyUI v5, and Plain Vite multi-entry MV3 config
   - **blockedBy:** none
   - **Owned files:** `.npmrc`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `.oxlintrc.json`, `.oxfmtrc.json`, `src/ui/styles.css`
   - **Acceptance criteria:** `.npmrc` sets `ignore-scripts=true`; only packages from `docs/dependencies.md` are installed; `vite.config.ts` builds `src/popup/index.html`, `src/options/index.html`, and `src/background/index.ts` → `dist/background.js`; scripts `lint`, `format`, `format:check`, `typecheck`, `test`, `build`, `screenshots` exist.
   - **Verify:** `pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck`
 
-- [ ] **CP0.2** Create MV3 manifest, placeholder icons, and minimal loadable shell (background, popup, options)
+- [x] **CP0.2** Create MV3 manifest, placeholder icons, and minimal loadable shell (background, popup, options)
   - **blockedBy:** `CP0.1`
   - **Owned files:** `public/manifest.json`, `public/icons/icon-16.png`, `public/icons/icon-32.png`, `public/icons/icon-48.png`, `public/icons/icon-128.png`, `src/background/index.ts`, `src/popup/index.html`, `src/popup/main.tsx`, `src/popup/App.tsx`, `src/options/index.html`, `src/options/main.tsx`, `src/options/App.tsx`, `tests/unit/smoke.test.ts`
   - **Acceptance criteria:** `public/manifest.json` matches `docs/architecture.md` (permissions `tabs`, `tabGroups`, `storage`, `scripting`, optional `<all_urls>`, commands `group-tabs-now` `Alt+Shift+G` and `toggle-auto-grouping` `Alt+Shift+A`); popup renders `"Tidy Tabs"` + button to open Options; options renders `"Tidy Tabs Settings"`; background logs startup cleanly.
   - **Verify:** `pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build`
 
-- [ ] **CP0.3** Add GitHub Actions CI/CD workflows and update `AGENTS.md` Stack & Commands
+- [x] **CP0.3** Add GitHub Actions CI/CD workflows and update `AGENTS.md` Stack & Commands
   - **blockedBy:** `CP0.1` (can run in parallel with `CP0.2`)
   - **Owned files:** `.github/workflows/verify.yml`, `.github/workflows/build.yml`, `AGENTS.md`
   - **Acceptance criteria:** `verify.yml` runs on `push` & `pull_request` on `ubuntu-latest` with `pnpm install --frozen-lockfile --ignore-scripts` and runs `lint`, `format:check`, `typecheck`, `test`; `build.yml` runs on `push` to `main` only, builds `dist/`, zips it, and uploads artifact; `AGENTS.md` documents exact install/build/lint/test/load-unpacked commands.

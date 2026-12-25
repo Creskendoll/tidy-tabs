@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Tidy Tabs",
+  "version": "0.1.0",
+  "description": "Automatically or manually organize browser tabs into clean Chrome Tab Groups.",
+  "permissions": ["tabs", "tabGroups", "storage", "scripting"],
+  "optional_host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_title": "Tidy Tabs"
+  },
+  "options_page": "src/options/index.html",
+  "commands": {
+    "group-tabs-now": {
+      "suggested_key": { "default": "Alt+Shift+G" },
+      "description": "Group tabs in the current window now"
+    },
+    "toggle-auto-grouping": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "Toggle automatic tab grouping"
+    }
+  }
+}
