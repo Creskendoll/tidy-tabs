@@ -1,3 +1,7 @@
+import { BUILTIN_CATEGORIES } from './categories';
+
+export { BUILTIN_CATEGORIES };
+
 export type ExtensionStatus = 'enabled' | 'disabled';
 export type GroupingStrategy = 'subdirectory' | 'domain' | 'category';
 export type ThemePreference = 'system' | 'light' | 'dark' | 'playful';
@@ -80,21 +84,6 @@ export interface ExtensionSettings {
   ai: AiSettings;
 }
 
-export const BUILTIN_CATEGORIES: CategoryDefinition[] = [
-  { id: 'productivity', builtIn: true, color: 'blue' },
-  { id: 'development', builtIn: true, color: 'purple' },
-  { id: 'social-media', builtIn: true, color: 'pink' },
-  { id: 'news', builtIn: true, color: 'red' },
-  { id: 'entertainment', builtIn: true, color: 'orange' },
-  { id: 'shopping', builtIn: true, color: 'yellow' },
-  { id: 'finance', builtIn: true, color: 'green' },
-  { id: 'education', builtIn: true, color: 'cyan' },
-  { id: 'communication', builtIn: true, color: 'blue' },
-  { id: 'travel', builtIn: true, color: 'green' },
-  { id: 'reference', builtIn: true, color: 'grey' },
-  { id: 'ai-tools', builtIn: true, color: 'purple' },
-];
-
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   schemaVersion: 1,
   enabled: true,
@@ -156,6 +145,7 @@ export interface PlannedGroup {
   subdomain?: string;
   pathSegment?: string;
   categoryId?: string;
+  strategy?: GroupingStrategy | 'override';
 }
 
 export interface GroupPlan {

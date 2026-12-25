@@ -1,0 +1,294 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { BackgroundRequest, WindowGroupSnapshot } from '../../shared/messages';
+import { CHROME_GROUP_COLORS, type ChromeGroupColor } from '../../shared/types';
+import { sendBackgroundRequest } from '../../ui/useSettings';
+
+const COLOR_HEX: Record<ChromeGroupColor, string> = {
+  grey: '#5f6368',
+  blue: '#1a73e8',
+  red: '#d93025',
+  yellow: '#f9ab00',
+  green: '#188038',
+  pink: '#d01884',
+  purple: '#a142f4',
+  cyan: '#007b83',
+  orange: '#fa903e',
+};
+
+export default function GroupedTabsSection() {
+  const [snapshot, setSnapshot] = useState<WindowGroupSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [titles, setTitles] = useState<Record<number, string>>({});
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    const response = await sendBackgroundRequest<WindowGroupSnapshot>({
+      type: 'GET_WINDOW_SNAPSHOT',
+    });
+    if (response.ok) {
+      setSnapshot(response.data);
+      setError(null);
+    } else {
+      setError(response.error.message);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void sendBackgroundRequest<WindowGroupSnapshot>({ type: 'GET_WINDOW_SNAPSHOT' }).then(
+      (response) => {
+        if (!active) return;
+        if (response.ok) {
+          setSnapshot(response.data);
+          setError(null);
+        } else {
+          setError(response.error.message);
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof chrome === 'undefined') return;
+    const onStorageChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== 'local') return;
+      if ('tt_managed_groups' in changes || 'tt_settings' in changes) void refresh();
+    };
+    const onTabsChanged = () => void refresh();
+    const onGroupsChanged = () => void refresh();
+
+    chrome.storage?.onChanged?.addListener(onStorageChanged);
+    chrome.tabs?.onUpdated?.addListener(onTabsChanged);
+    chrome.tabs?.onRemoved?.addListener(onTabsChanged);
+    chrome.tabGroups?.onUpdated?.addListener(onGroupsChanged);
+    chrome.tabGroups?.onRemoved?.addListener(onGroupsChanged);
+    chrome.tabGroups?.onCreated?.addListener(onGroupsChanged);
+
+    return () => {
+      chrome.storage?.onChanged?.removeListener(onStorageChanged);
+      chrome.tabs?.onUpdated?.removeListener(onTabsChanged);
+      chrome.tabs?.onRemoved?.removeListener(onTabsChanged);
+      chrome.tabGroups?.onUpdated?.removeListener(onGroupsChanged);
+      chrome.tabGroups?.onRemoved?.removeListener(onGroupsChanged);
+      chrome.tabGroups?.onCreated?.removeListener(onGroupsChanged);
+    };
+  }, [refresh]);
+
+  async function runAction(request: BackgroundRequest): Promise<boolean> {
+    const response = await sendBackgroundRequest<unknown>(request);
+    if (!response.ok) {
+      setError(response.error.message);
+      return false;
+    }
+    setError(null);
+    await refresh();
+    return true;
+  }
+
+  async function renameGroup(groupId: number, currentTitle: string) {
+    const title = (titles[groupId] ?? currentTitle).trim();
+    if (!title) return;
+    const ok = await runAction({ type: 'RENAME_MANAGED_GROUP', groupId, title });
+    if (ok) {
+      setTitles((previous) => {
+        const next = { ...previous };
+        delete next[groupId];
+        return next;
+      });
+    }
+  }
+
+  return (
+    <section id="grouped-tabs" className="card card-border bg-base-100 shadow-sm">
+      <div className="card-body gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="card-title text-xl">Currently Grouped Tabs</h2>
+            <p className="text-sm opacity-70">
+              Manage Tidy Tabs groups in the active window. User-created groups stay read-only.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            disabled={loading}
+            onClick={() => void refresh()}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+
+        {error ? (
+          <div role="alert" className="alert alert-error text-sm">
+            {error}
+          </div>
+        ) : null}
+
+        {snapshot === null ? (
+          <p className="text-sm opacity-70">
+            {loading ? 'Loading window groups…' : 'No window snapshot available.'}
+          </p>
+        ) : (
+          <>
+            <p className="text-xs opacity-60">
+              Window {snapshot.windowId} · {snapshot.groups.length} group
+              {snapshot.groups.length === 1 ? '' : 's'} · {snapshot.ungroupedEligibleCount}{' '}
+              ungrouped eligible tab{snapshot.ungroupedEligibleCount === 1 ? '' : 's'}
+            </p>
+
+            {snapshot.groups.length === 0 ? (
+              <p className="text-sm opacity-70">No tab groups in this window.</p>
+            ) : (
+              <div className="space-y-3">
+                {snapshot.groups.map((group) => {
+                  const managed = group.managedByTidyTabs;
+                  return (
+                    <article key={group.groupId} className="rounded-box border border-base-300 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className="inline-block h-3 w-3 rounded-full"
+                            aria-hidden="true"
+                            style={{
+                              backgroundColor: COLOR_HEX[group.color] ?? '#5f6368',
+                            }}
+                          />
+                          {managed ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                className="input input-bordered input-xs w-48"
+                                aria-label="Group title"
+                                value={titles[group.groupId] ?? group.title}
+                                onChange={(event) =>
+                                  setTitles((previous) => ({
+                                    ...previous,
+                                    [group.groupId]: event.target.value,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={() => void renameGroup(group.groupId, group.title)}
+                              >
+                                Rename
+                              </button>
+                            </div>
+                          ) : (
+                            <h3 className="font-semibold">{group.title || 'Untitled group'}</h3>
+                          )}
+                          {managed ? (
+                            <span className="badge badge-primary badge-sm">Tidy Tabs</span>
+                          ) : (
+                            <span className="badge badge-ghost badge-sm">User group</span>
+                          )}
+                          {group.groupKey ? (
+                            <span className="text-xs opacity-50">{group.groupKey}</span>
+                          ) : null}
+                        </div>
+
+                        {managed ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div
+                              className="flex items-center gap-1"
+                              role="group"
+                              aria-label="Group color"
+                            >
+                              {CHROME_GROUP_COLORS.map((color) => (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  aria-label={`Recolor ${color}`}
+                                  title={color}
+                                  aria-pressed={group.color === color}
+                                  className={`btn btn-circle btn-xs h-5 w-5 min-h-0 border-2 ${
+                                    group.color === color
+                                      ? 'border-base-content'
+                                      : 'border-transparent'
+                                  }`}
+                                  style={{ backgroundColor: COLOR_HEX[color] }}
+                                  onClick={() =>
+                                    void runAction({
+                                      type: 'RECOLOR_MANAGED_GROUP',
+                                      groupId: group.groupId,
+                                      color,
+                                    })
+                                  }
+                                />
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-error btn-xs"
+                              onClick={() =>
+                                void runAction({
+                                  type: 'DISSOLVE_MANAGED_GROUP',
+                                  groupId: group.groupId,
+                                })
+                              }
+                            >
+                              Dissolve group
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <ul className="mt-3 space-y-1">
+                        {group.tabs.map((tab) => (
+                          <li
+                            key={tab.tabId}
+                            className="flex items-center justify-between gap-2 rounded px-2 py-1 hover:bg-base-200"
+                          >
+                            <button
+                              type="button"
+                              className="min-w-0 flex-1 truncate text-left text-sm"
+                              title={tab.url}
+                              onClick={() =>
+                                void runAction({
+                                  type: 'FOCUS_TAB',
+                                  tabId: tab.tabId,
+                                  windowId: snapshot.windowId,
+                                })
+                              }
+                            >
+                              <span className="font-medium">
+                                {tab.title || tab.url || `Tab ${tab.tabId}`}
+                              </span>
+                              {tab.url ? (
+                                <span className="ml-2 text-xs opacity-50">{tab.url}</span>
+                              ) : null}
+                            </button>
+                            {managed ? (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                onClick={() =>
+                                  void runAction({ type: 'UNGROUP_TAB', tabId: tab.tabId })
+                                }
+                              >
+                                Ungroup
+                              </button>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

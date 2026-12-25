@@ -108,25 +108,25 @@
 
 ## Checkpoint 3: Options Page Core, Domain Overrides & Currently Grouped Tabs
 
-- [ ] **CP3.1** Implement 12 built-in starter categories, custom category helpers, and global Domain Override layer
+- [x] **CP3.1** Implement 12 built-in starter categories, custom category helpers, and global Domain Override layer
   - **blockedBy:** `CP2.3`
   - **Owned files:** `src/shared/categories.ts`, `src/shared/strategies/index.ts`, `tests/unit/domain-overrides.test.ts`
   - **Acceptance criteria:** Exports canonical 12 `BUILTIN_CATEGORIES`; custom category ID slugifier (`custom-<slug>`) & cascade delete helper; global `domainOverridesEnabled` evaluated BEFORE active strategy with longest-match domain/subdomain rule precedence.
   - **Verify:** `pnpm run test -- tests/unit/domain-overrides.test.ts`
 
-- [ ] **CP3.2** Add managed-group management actions to background router (`RENAME`, `RECOLOR`, `UNGROUP_TAB`, `DISSOLVE`, `FOCUS_TAB`)
+- [x] **CP3.2** Add managed-group management actions to background router (`RENAME`, `RECOLOR`, `UNGROUP_TAB`, `DISSOLVE`, `FOCUS_TAB`)
   - **blockedBy:** `CP1.4` (can run in parallel with `CP3.1`)
   - **Owned files:** `src/background/router.ts`, `tests/unit/router-actions.test.ts`
   - **Acceptance criteria:** All 5 actions work for Tidy Tabs-managed groups and return `{ ok: false, error: { code: 'GROUP_NOT_MANAGED' } }` for user-created groups; `UNGROUP_TAB` triggers auto-dissolve if the managed group drops below `minTabsPerGroup`.
   - **Verify:** `pnpm run test -- tests/unit/router-actions.test.ts`
 
-- [ ] **CP3.3** Build Options Page shell + Strategy & Parameters + Naming Templates (with live preview) sections
+- [x] **CP3.3** Build Options Page shell + Strategy & Parameters + Naming Templates (with live preview) sections
   - **blockedBy:** `CP2.2`, `CP2.4` (can run in parallel with `CP3.1`, `CP3.2`)
   - **Owned files:** `src/options/App.tsx`, `src/options/sections/StrategySection.tsx`, `src/options/sections/NamingTemplatesSection.tsx`
   - **Acceptance criteria:** Strategy cards, `minTabsPerGroup` input (`>= 2`), `respectSubdomains` toggle, color mode selector (`deterministic`, `round-robin`, `fixed` swatch); per-strategy template inputs with clickable token chips, separator input, real-time live preview, and reset-to-default buttons.
   - **Verify:** `pnpm run typecheck && pnpm run build`
 
-- [ ] **CP3.4** Build Categories by Domain (Override Rules + Custom Categories) & Currently Grouped Tabs live view sections
+- [x] **CP3.4** Build Categories by Domain (Override Rules + Custom Categories) & Currently Grouped Tabs live view sections
   - **blockedBy:** `CP3.1`, `CP3.2`, `CP3.3`
   - **Owned files:** `src/options/sections/DomainRulesSection.tsx`, `src/options/sections/GroupedTabsSection.tsx`
   - **Acceptance criteria:** `DomainRulesSection` exposes global ON/OFF toggle, domain rule CRUD table, and custom category manager (built-in non-deletable); `GroupedTabsSection` displays live window groups with rename/recolor/ungroup/dissolve/focus on Tidy Tabs groups and read-only view + `"User group"` badge on user-created groups.
