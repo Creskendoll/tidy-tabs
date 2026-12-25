@@ -132,12 +132,25 @@ export interface AiCacheEntry {
   updatedAt: number; // epoch ms
 }
 
+/** Script-free tab signals derived only from tab URL and title. */
+export interface TabSignals {
+  normalizedUrl: string;
+  hostname: string;
+  registrableDomain: string;
+  domainWithoutSuffix: string;
+  publicSuffix: string;
+  subdomain: string;
+  pathTokens: string[];
+  title: string;
+}
+
 /** Minimal pure-domain tab input consumed by grouping strategies. */
 export interface StrategyTab {
   tabId: number;
   url?: string;
   title?: string;
   pinned?: boolean;
+  signals?: TabSignals;
 }
 
 export interface PlannedGroup {

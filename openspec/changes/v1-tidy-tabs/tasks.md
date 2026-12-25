@@ -142,19 +142,19 @@
 
 ## Checkpoint 4: Site Category Strategy & Tab Signal Extraction
 
-- [ ] **CP4.1** Implement script-free tab URL/title signal extractor in background
+- [x] **CP4.1** Implement script-free tab URL/title signal extractor in background
   - **blockedBy:** `CP1.4`
   - **Owned files:** `src/background/metadata.ts`, `tests/unit/metadata.test.ts`
   - **Acceptance criteria:** Extracts normalized domain, path tokens, and sanitized `tab.title` from `chrome.tabs.Tab` without calling `chrome.scripting.executeScript`; returns `null` cleanly for tabs with missing/ineligible URLs (including enterprise `runtime_blocked_hosts`).
   - **Verify:** `pnpm run test -- tests/unit/metadata.test.ts`
 
-- [ ] **CP4.2** Implement Site Category (`category`) strategy and deterministic URL/title keyword classifier
+- [x] **CP4.2** Implement Site Category (`category`) strategy and deterministic URL/title keyword classifier
   - **blockedBy:** `CP3.1` (can run in parallel with `CP4.1`)
   - **Owned files:** `src/shared/strategies/category.ts`, `src/shared/categories.ts`, `tests/unit/category-strategy.test.ts`
   - **Acceptance criteria:** Implements strict 4-step fallback chain (1. domain rules → 2. URL/title keyword classifier → 3. optional AI callback → 4. `null` ungrouped); applies `minTabsPerGroup` per category; localizes built-in category labels via passed resolver.
   - **Verify:** `pnpm run test -- tests/unit/category-strategy.test.ts`
 
-- [ ] **CP4.3** Wire Site Category strategy and tab signal extractor into executor and `StrategySection`
+- [x] **CP4.3** Wire Site Category strategy and tab signal extractor into executor and `StrategySection`
   - **blockedBy:** `CP4.1`, `CP4.2`, `CP3.3`
   - **Owned files:** `src/background/executor.ts`, `src/background/router.ts`, `src/options/sections/StrategySection.tsx`
   - **Acceptance criteria:** Executor extracts tab URL/title signals cleanly and runs `category` strategy; `StrategySection` explains how Site Category uses domain rules, tab URL/title keywords, and optional Local AI.
