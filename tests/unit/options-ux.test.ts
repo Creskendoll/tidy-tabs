@@ -10,7 +10,7 @@ import GroupedTabsSection, {
 } from '../../src/options/sections/GroupedTabsSection';
 import type { WindowGroupSnapshot } from '../../src/shared/messages';
 import { CHROME_GROUP_COLORS, DEFAULT_SETTINGS } from '../../src/shared/types';
-import { CHROME_COLOR_HEX, ColorPicker } from '../../src/ui/ColorPicker';
+import { CHROME_COLOR_HEX, ColorPicker, ColorPickerPalette } from '../../src/ui/ColorPicker';
 
 describe('shared ColorPicker', () => {
   it('exposes hex values for all nine Chrome group colors', () => {
@@ -30,6 +30,25 @@ describe('shared ColorPicker', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain(CHROME_COLOR_HEX.blue);
     expect(html).toContain('blue');
+  });
+
+  it('renders a w-max 3x3 popover with all nine non-overlapping swatches', () => {
+    const html = renderToStaticMarkup(
+      createElement(ColorPickerPalette, {
+        value: 'blue',
+        onChange: () => undefined,
+      }),
+    );
+    expect(html).toContain('w-max');
+    expect(html).toContain('grid-cols-3');
+    expect(html).not.toContain('btn-circle');
+    expect(html).toContain('aria-label="Choose color"');
+    expect(html.match(/<button/g)).toHaveLength(9);
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    for (const color of CHROME_GROUP_COLORS) {
+      expect(html).toContain(`aria-label="${color}"`);
+      expect(html).toContain(`title="${color}"`);
+    }
   });
 });
 
