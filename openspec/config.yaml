@@ -12,10 +12,16 @@ context: |
 
 rules:
   proposal:
-    - Clearly state v1 non-goals (no cloud sync, no remote AI, Chrome/Chromium MV3 only).
+    - Clearly state v1 non-goals (no cloud sync, no remote AI, Chrome/Chromium
+      MV3 only).
   specs:
-    - Include concrete input/output test cases for all grouping, naming, and state-transition logic.
-    - Never leave UI actions, fallback behavior, or Chrome API permissions unspecified.
+    - Include concrete input/output test cases for all grouping, naming, and
+      state-transition logic.
+    - Never leave UI actions, fallback behavior, or Chrome API permissions
+      unspecified.
   tasks:
-    - Group tasks into manually verifiable Checkpoints (CP0..CP6), each producing a loadable unpacked Chrome extension.
-    - Every task must declare blockedBy dependencies, exclusive owned file paths, and a concrete verification command.
+    - Group tasks into manually verifiable Checkpoints (CP0..CP6), each
+      producing a loadable unpacked Chrome extension.
+    - Every task must declare blockedBy dependencies, exclusive owned file
+      paths, and a concrete verification command.
+skillsScope: project
