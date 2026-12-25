@@ -20,6 +20,38 @@ interface ColorPickerProps {
   showLabel?: boolean;
 }
 
+interface ColorPickerPaletteProps {
+  value: ChromeGroupColor;
+  onChange: (color: ChromeGroupColor) => void;
+}
+
+export function ColorPickerPalette({ value, onChange }: ColorPickerPaletteProps) {
+  return (
+    <div
+      role="group"
+      aria-label="Choose color"
+      className="absolute top-full left-0 z-20 mt-1 grid w-max grid-cols-3 gap-2 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+    >
+      {CHROME_GROUP_COLORS.map((color) => (
+        <button
+          key={color}
+          type="button"
+          aria-label={color}
+          title={color}
+          aria-pressed={color === value}
+          className={`h-6 w-6 shrink-0 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-content ${
+            color === value
+              ? 'border-base-content ring-2 ring-base-content ring-offset-2 ring-offset-base-100'
+              : 'border-transparent'
+          }`}
+          style={{ backgroundColor: CHROME_COLOR_HEX[color] }}
+          onClick={() => onChange(color)}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function ColorPicker({ value, onChange, ariaLabel, showLabel = false }: ColorPickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -64,29 +96,13 @@ export function ColorPicker({ value, onChange, ariaLabel, showLabel = false }: C
         </span>
       </button>
       {open ? (
-        <div
-          role="group"
-          aria-label="Choose color"
-          className="absolute top-full left-0 z-20 mt-1 grid grid-cols-5 gap-1 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
-        >
-          {CHROME_GROUP_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              aria-label={color}
-              title={color}
-              aria-pressed={color === value}
-              className={`btn btn-circle btn-xs h-6 w-6 min-h-0 border-2 p-0 ${
-                color === value ? 'border-base-content' : 'border-transparent'
-              }`}
-              style={{ backgroundColor: CHROME_COLOR_HEX[color] }}
-              onClick={() => {
-                onChange(color);
-                setOpen(false);
-              }}
-            />
-          ))}
-        </div>
+        <ColorPickerPalette
+          value={value}
+          onChange={(color) => {
+            onChange(color);
+            setOpen(false);
+          }}
+        />
       ) : null}
     </div>
   );

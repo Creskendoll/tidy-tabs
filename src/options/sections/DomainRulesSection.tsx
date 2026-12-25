@@ -249,7 +249,7 @@ export default function DomainRulesSection() {
             </p>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-visible">
             <table className="table table-sm">
               <thead>
                 <tr>
