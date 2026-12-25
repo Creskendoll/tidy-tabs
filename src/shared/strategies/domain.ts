@@ -1,5 +1,13 @@
+import {
+  applyTldDisambiguation,
+  formatDomainLabel,
+  formatGroupName,
+  getTldCollidingDomains,
+} from '../naming';
 import { DEFAULT_SETTINGS, type GroupPlan, type NamingTemplates, type StrategyTab } from '../types';
 import { parseTabUrl, type ParsedTabUrl } from '../url';
+
+export { formatDomainLabel };
 
 export interface DomainStrategyOptions {
   minTabsPerGroup: number;
@@ -15,25 +23,6 @@ interface DomainBucket {
 
 export function getDomainGroupKey(parsed: ParsedTabUrl, respectSubdomains: boolean): string {
   return `domain:${respectSubdomains ? parsed.hostname : parsed.registrableDomain}`;
-}
-
-export function formatDomainLabel(parsed: ParsedTabUrl): string {
-  const label = parsed.domainWithoutSuffix || parsed.hostname;
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-function formatDomainTitle(
-  template: string,
-  separator: string,
-  values: { domain: string; tld: string; subdomain: string; count: number },
-): string {
-  return template
-    .replaceAll('{domain}', values.domain)
-    .replaceAll('{tld}', values.tld)
-    .replaceAll('{subdomain}', values.subdomain)
-    .replaceAll('{count}', String(values.count))
-    .replaceAll('{sep}', separator)
-    .trim();
 }
 
 export function planDomainGroups(tabs: StrategyTab[], options: DomainStrategyOptions): GroupPlan {
@@ -56,29 +45,29 @@ export function planDomainGroups(tabs: StrategyTab[], options: DomainStrategyOpt
   const qualifying = [...buckets.values()].filter((bucket) => bucket.tabIds.length >= minTabs);
   const template = options.naming?.domain ?? DEFAULT_SETTINGS.naming.domain;
   const separator = options.naming?.separator ?? DEFAULT_SETTINGS.naming.separator;
-
-  const tldsByLabel = new Map<string, Set<string>>();
-  for (const bucket of qualifying) {
-    const label = formatDomainLabel(bucket.parsed).toLowerCase();
-    const tlds = tldsByLabel.get(label) ?? new Set<string>();
-    tlds.add(bucket.parsed.publicSuffix);
-    tldsByLabel.set(label, tlds);
-  }
+  const collidingDomains = getTldCollidingDomains(
+    qualifying.map((bucket) => ({
+      domain: formatDomainLabel(bucket.parsed),
+      tld: bucket.parsed.publicSuffix,
+    })),
+  );
 
   const groups = qualifying.map((bucket) => {
     const label = formatDomainLabel(bucket.parsed);
     const tld = bucket.parsed.publicSuffix;
-    const collides =
-      tld.length > 0 &&
-      !template.includes('{tld}') &&
-      (tldsByLabel.get(label.toLowerCase())?.size ?? 0) > 1;
-    const domain = collides ? `${label}.${tld}` : label;
-    const title = formatDomainTitle(template, separator, {
-      domain,
-      tld,
-      subdomain: bucket.parsed.subdomain,
-      count: bucket.tabIds.length,
-    });
+    const domain = applyTldDisambiguation(label, tld, template, collidingDomains);
+    const title = formatGroupName(
+      template,
+      {
+        domain,
+        tld,
+        subdomain: bucket.parsed.subdomain,
+        pathSegment: '',
+        category: '',
+        count: bucket.tabIds.length,
+      },
+      separator,
+    );
     return {
       groupKey: bucket.groupKey,
       title,

@@ -74,25 +74,25 @@
 
 ## Checkpoint 2: Subdirectory Strategy, Tokenized Naming, Colors & Popup UI
 
-- [ ] **CP2.1** Implement bottom-up deepest-first Subdirectory (`subdirectory`) strategy
+- [x] **CP2.1** Implement bottom-up deepest-first Subdirectory (`subdirectory`) strategy
   - **blockedBy:** `CP1.1`
   - **Owned files:** `src/shared/strategies/subdirectory.ts`, `tests/unit/subdirectory-strategy.test.ts`
   - **Acceptance criteria:** Implements bottom-up deepest-first path tree partitioning stopping at depth 1 (non-root tabs never bubble into root); passes exact reference test case (`example.de` ungrouped, `/foo` + `/foo/bar` + `/foo/baz` → `Example • Foo`, `/qwe/faz` ungrouped, 2x `asd.com` → `Asd`, `/bar/baz` + `/bar/baz/123` → `Asd • Baz`) AND nested-path split test cases; supports `respectSubdomains`.
   - **Verify:** `pnpm run test -- tests/unit/subdirectory-strategy.test.ts`
 
-- [ ] **CP2.2** Implement tokenized naming formatter (with TLD collision disambiguation) and Chrome 9-color engine
+- [x] **CP2.2** Implement tokenized naming formatter (with TLD collision disambiguation) and Chrome 9-color engine
   - **blockedBy:** `CP1.1` (can run in parallel with `CP2.1`)
   - **Owned files:** `src/shared/naming.ts`, `src/shared/colors.ts`, `tests/unit/naming-and-colors.test.ts`
   - **Acceptance criteria:** Supports all 7 tokens (`{domain}`, `{tld}`, `{subdomain}`, `{pathSegment}`, `{category}`, `{count}`, `{sep}`); cleans up empty-adjacent `{sep}` cleanly; auto-appends `.{tld}` on same-window `{domain}` collision when template omits `{tld}`; `assignGroupColor` supports `deterministic` (FNV-1a mod 9), `round-robin`, and `fixed`.
   - **Verify:** `pnpm run test -- tests/unit/naming-and-colors.test.ts`
 
-- [ ] **CP2.3** Wire Subdirectory strategy, naming formatter, and color engine into strategy dispatcher & executor
+- [x] **CP2.3** Wire Subdirectory strategy, naming formatter, and color engine into strategy dispatcher & executor
   - **blockedBy:** `CP1.4`, `CP2.1`, `CP2.2`
   - **Owned files:** `src/shared/strategies/index.ts`, `src/background/executor.ts`
   - **Acceptance criteria:** Executor delegates strategy execution to `src/shared/strategies/index.ts`, formats group titles with `src/shared/naming.ts` (including same-window TLD collision check), and assigns colors with `src/shared/colors.ts`.
   - **Verify:** `pnpm run test && pnpm run typecheck`
 
-- [ ] **CP2.4** Build shared UI hooks and complete Extension Popup UI
+- [x] **CP2.4** Build shared UI hooks and complete Extension Popup UI
   - **blockedBy:** `CP1.4` (can run in parallel with `CP2.1` and `CP2.2`)
   - **Owned files:** `src/ui/useSettings.ts`, `src/popup/App.tsx`, `src/popup/main.tsx`
   - **Acceptance criteria:** Compact (~340px) DaisyUI popup with Master Enabled/Disabled toggle, Auto-Grouping ON/OFF toggle (disabled when master off), Group Tabs Now button with feedback toast, active strategy + current window grouped tab summary, and Advanced Settings button (`chrome.runtime.openOptionsPage()`).

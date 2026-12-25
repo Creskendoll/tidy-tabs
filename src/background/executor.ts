@@ -1,17 +1,15 @@
 import type { BackgroundResponse, GroupNowResult, WindowGroupSnapshot } from '../shared/messages';
-import {
-  formatDomainLabel,
-  getDomainGroupKey,
-  planDomainGroups,
-} from '../shared/strategies/domain';
+import { assignGroupColor } from '../shared/colors';
+import { planGroups } from '../shared/strategies';
 import type {
   ChromeGroupColor,
   ExtensionSettings,
   GroupPlan,
   ManagedGroupRecord,
+  PlannedGroup,
   StrategyTab,
 } from '../shared/types';
-import { isEligibleUrl, parseTabUrl } from '../shared/url';
+import { isEligibleUrl } from '../shared/url';
 import {
   clearManagedGroupsForWindow,
   getManagedGroups,
@@ -43,10 +41,40 @@ function liveGroupIds(groups: chrome.tabGroups.TabGroup[]): number[] {
   return groups.map((group) => group.id);
 }
 
-function computePlan(tabs: StrategyTab[], settings: ExtensionSettings): GroupPlan {
-  if (settings.strategy === 'domain') return planDomainGroups(tabs, settings);
-  // shortcut: subdirectory and category plans are wired in CP2.3/CP4.3
-  return { groups: [], ungroupedTabIds: tabs.map((tab) => tab.tabId) };
+function pickGroupColor(
+  group: Pick<PlannedGroup, 'groupKey' | 'categoryId'>,
+  settings: ExtensionSettings,
+  existingColors: ChromeGroupColor[],
+): ChromeGroupColor {
+  const category = group.categoryId
+    ? settings.categories.find((candidate) => candidate.id === group.categoryId)
+    : undefined;
+  return assignGroupColor(group.groupKey, settings.colorMode, {
+    fixedColor: settings.fixedColor,
+    existingColors,
+    categoryColor: category?.color,
+  });
+}
+
+function buildPlanTabs(
+  tabs: chrome.tabs.Tab[],
+  windowId: number,
+  liveIds: Set<number>,
+  managed: Record<string, ManagedGroupRecord>,
+): StrategyTab[] {
+  const planTabs: StrategyTab[] = [];
+  for (const tab of tabs) {
+    if (tab.id === undefined || tab.pinned) continue;
+    const url = tab.url;
+    if (!isEligibleUrl(url)) continue;
+    const groupId = tab.groupId ?? TAB_GROUP_ID_NONE;
+    if (groupId >= 0) {
+      const record = managed[String(groupId)];
+      if (!record || record.windowId !== windowId || !liveIds.has(groupId)) continue;
+    }
+    planTabs.push({ tabId: tab.id, url, title: tab.title, pinned: false });
+  }
+  return planTabs;
 }
 
 export async function resolveWindowId(windowId?: number): Promise<number | null> {
@@ -78,6 +106,11 @@ async function applyPlanToWindow(
   const desiredTabIds = new Set(plan.groups.flatMap((group) => group.tabIds));
   const existingByKey = new Map<string, ManagedGroupRecord>();
   const extraRecords: ManagedGroupRecord[] = [];
+  const colorByGroupId = new Map<number, ChromeGroupColor>(
+    liveGroups.map((group) => [group.id, group.color as ChromeGroupColor]),
+  );
+  const colorsExcluding = (groupId?: number): ChromeGroupColor[] =>
+    [...colorByGroupId.entries()].filter(([id]) => id !== groupId).map(([, color]) => color);
 
   for (const record of managedInWindow) {
     if (desiredByKey.has(record.groupKey) && !existingByKey.has(record.groupKey)) {
@@ -103,15 +136,22 @@ async function applyPlanToWindow(
         await chrome.tabs.group({ groupId: existing.groupId, tabIds: asTabIds(toAdd) });
       }
       const live = liveById.get(existing.groupId);
-      if (!live || (live.title ?? '') !== group.title) {
-        await chrome.tabGroups.update(existing.groupId, { title: group.title });
+      const color = pickGroupColor(group, settings, colorsExcluding(existing.groupId));
+      const updates: { title?: string; color?: ChromeGroupColor } = {};
+      if (!live || (live.title ?? '') !== group.title) updates.title = group.title;
+      if (!live || (live.color ?? '') !== color) updates.color = color;
+      if (updates.title !== undefined || updates.color !== undefined) {
+        await chrome.tabGroups.update(existing.groupId, updates);
       }
+      colorByGroupId.set(existing.groupId, color);
     } else {
+      const color = pickGroupColor(group, settings, colorsExcluding());
       const newGroupId = await chrome.tabs.group({
         tabIds: asTabIds(group.tabIds),
         createProperties: { windowId },
       });
-      await chrome.tabGroups.update(newGroupId, { title: group.title });
+      await chrome.tabGroups.update(newGroupId, { title: group.title, color });
+      colorByGroupId.set(newGroupId, color);
       await registerManagedGroup({
         groupId: newGroupId,
         windowId,
@@ -162,10 +202,6 @@ export async function groupWindowNow(
         error: { code: 'EXTENSION_DISABLED', message: 'Tidy Tabs is disabled.' },
       };
     }
-    if (settings.strategy !== 'domain') {
-      // shortcut: domain is the only strategy implemented in CP1
-      return { ok: true, data: { windowId, groupCount: 0, groupedTabCount: 0 } };
-    }
 
     const [liveGroups, allTabs] = await Promise.all([
       chrome.tabGroups.query({ windowId }),
@@ -173,25 +209,8 @@ export async function groupWindowNow(
     ]);
     const liveIds = new Set(liveGroupIds(liveGroups));
     const managed = await reconcileManagedGroups(windowId, [...liveIds]);
-
-    const tabsForPlan: StrategyTab[] = [];
-    for (const tab of allTabs) {
-      if (tab.id === undefined || tab.pinned) continue;
-      if (!isEligibleUrl(tab.url)) continue;
-      const groupId = tab.groupId ?? TAB_GROUP_ID_NONE;
-      if (groupId >= 0) {
-        const record = managed[String(groupId)];
-        if (!record || record.windowId !== windowId || !liveIds.has(groupId)) continue;
-      }
-      tabsForPlan.push({
-        tabId: tab.id,
-        url: tab.url,
-        title: tab.title,
-        pinned: false,
-      });
-    }
-
-    const plan = computePlan(tabsForPlan, settings);
+    const tabsForPlan = buildPlanTabs(allTabs, windowId, liveIds, managed);
+    const plan = planGroups(tabsForPlan, settings);
     await applyPlanToWindow(windowId, allTabs, liveGroups, managed, plan, settings);
     const groupedTabCount = plan.groups.reduce((sum, group) => sum + group.tabIds.length, 0);
     return {
@@ -234,7 +253,9 @@ async function dissolveSmallManagedGroups(
 export function handleTabNavigation(windowId: number, tabId: number): Promise<void> {
   return withWindowLock(windowId, async () => {
     const settings = await getSettings();
-    if (!settings.enabled || !settings.autoGrouping || settings.strategy !== 'domain') return;
+    if (!settings.enabled || !settings.autoGrouping) return;
+    // shortcut: category strategy auto-grouping is wired in CP4.3
+    if (settings.strategy === 'category') return;
 
     const [liveGroups, tabs] = await Promise.all([
       chrome.tabGroups.query({ windowId }),
@@ -254,8 +275,9 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
     const inUserGroup = currentGroupId >= 0 && !inManagedGroup;
     if (inUserGroup) return;
 
-    const parsed = parseTabUrl(tab.url);
-    const newKey = parsed ? getDomainGroupKey(parsed, settings.respectSubdomains) : null;
+    const plan = planGroups(buildPlanTabs(tabs, windowId, liveIds, managed), settings);
+    const plannedGroup = plan.groups.find((group) => group.tabIds.includes(tab.id!));
+    const newKey = plannedGroup?.groupKey ?? null;
 
     if (inManagedGroup) {
       if (newKey === currentRecord.groupKey) return;
@@ -263,7 +285,7 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
       await dissolveSmallManagedGroups(windowId, settings.minTabsPerGroup, [currentRecord.groupId]);
     }
 
-    if (newKey === null) return;
+    if (!plannedGroup || newKey === null) return;
 
     managed = await getManagedGroups();
     const existingRecord = Object.values(managed).find(
@@ -276,57 +298,49 @@ export function handleTabNavigation(windowId: number, tabId: number): Promise<vo
     }
 
     const freshTabs = await chrome.tabs.query({ windowId });
-    const matchingTabs = freshTabs.filter((candidate) => {
-      if (candidate.id === undefined || candidate.pinned) return false;
-      if ((candidate.groupId ?? TAB_GROUP_ID_NONE) !== TAB_GROUP_ID_NONE) return false;
-      const candidateParsed = parseTabUrl(candidate.url);
-      if (!candidateParsed) return false;
-      return getDomainGroupKey(candidateParsed, settings.respectSubdomains) === newKey;
-    });
-    if (matchingTabs.length < settings.minTabsPerGroup) return;
-
-    const managedNow = await getManagedGroups();
-    const planTabs: StrategyTab[] = [];
+    const ungroupedById = new Map<number, chrome.tabs.Tab>();
     for (const candidate of freshTabs) {
       if (candidate.id === undefined || candidate.pinned) continue;
-      if (!isEligibleUrl(candidate.url)) continue;
-      const groupId = candidate.groupId ?? TAB_GROUP_ID_NONE;
-      if (groupId >= 0) {
-        const record = managedNow[String(groupId)];
-        if (!record || record.windowId !== windowId || !liveIds.has(groupId)) continue;
-      }
-      planTabs.push({
-        tabId: candidate.id,
-        url: candidate.url,
-        title: candidate.title,
-        pinned: false,
-      });
+      if ((candidate.groupId ?? TAB_GROUP_ID_NONE) !== TAB_GROUP_ID_NONE) continue;
+      ungroupedById.set(candidate.id, candidate);
     }
-    const plan = planDomainGroups(planTabs, settings);
-    const planned = plan.groups.find((group) => group.groupKey === newKey);
-    const title = planned?.title ?? (parsed ? formatDomainLabel(parsed) : newKey);
+    const groupTabIds = plannedGroup.tabIds.filter((id) => ungroupedById.has(id));
+    if (groupTabIds.length < settings.minTabsPerGroup) return;
+    if (!groupTabIds.includes(tab.id)) return;
 
     const liveById = new Map(liveGroups.map((group) => [group.id, group]));
-    for (const plannedGroup of plan.groups) {
-      if (plannedGroup.groupKey === newKey) continue;
-      const existing = Object.values(managedNow).find(
+    const colorByGroupId = new Map<number, ChromeGroupColor>(
+      liveGroups.map((group) => [group.id, group.color as ChromeGroupColor]),
+    );
+    const colorsExcluding = (groupId?: number): ChromeGroupColor[] =>
+      [...colorByGroupId.entries()].filter(([id]) => id !== groupId).map(([, color]) => color);
+
+    for (const planned of plan.groups) {
+      if (planned.groupKey === newKey) continue;
+      const existing = Object.values(managed).find(
         (record) =>
           record.windowId === windowId &&
-          record.groupKey === plannedGroup.groupKey &&
+          record.groupKey === planned.groupKey &&
           liveIds.has(record.groupId),
       );
       if (!existing) continue;
       const live = liveById.get(existing.groupId);
-      if (!live || (live.title ?? '') !== plannedGroup.title) {
-        await chrome.tabGroups.update(existing.groupId, { title: plannedGroup.title });
+      const color = pickGroupColor(planned, settings, colorsExcluding(existing.groupId));
+      const updates: { title?: string; color?: ChromeGroupColor } = {};
+      if (!live || (live.title ?? '') !== planned.title) updates.title = planned.title;
+      if (!live || (live.color ?? '') !== color) updates.color = color;
+      if (updates.title !== undefined || updates.color !== undefined) {
+        await chrome.tabGroups.update(existing.groupId, updates);
       }
+      colorByGroupId.set(existing.groupId, color);
     }
 
+    const color = pickGroupColor(plannedGroup, settings, colorsExcluding());
     const newGroupId = await chrome.tabs.group({
-      tabIds: asTabIds(matchingTabs.map((candidate) => candidate.id!)),
+      tabIds: asTabIds(groupTabIds),
       createProperties: { windowId },
     });
-    await chrome.tabGroups.update(newGroupId, { title });
+    await chrome.tabGroups.update(newGroupId, { title: plannedGroup.title, color });
     await registerManagedGroup({
       groupId: newGroupId,
       windowId,
