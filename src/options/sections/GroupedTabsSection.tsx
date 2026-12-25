@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BackgroundRequest, WindowGroupSnapshot } from '../../shared/messages';
 import { CHROME_COLOR_HEX, ColorPicker } from '../../ui/ColorPicker';
+import { useI18n } from '../../ui/useI18n';
 import { sendBackgroundRequest } from '../../ui/useSettings';
 
 export function normalizeGroupTitle(value: string): string | null {
@@ -17,6 +18,7 @@ export default function GroupedTabsSection({
 }: {
   initialSnapshot?: WindowGroupSnapshot;
 }) {
+  const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<WindowGroupSnapshot | null>(initialSnapshot ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -162,10 +164,8 @@ export default function GroupedTabsSection({
       <div className="card-body gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="card-title text-xl">Currently Grouped Tabs</h2>
-            <p className="text-sm opacity-70">
-              Manage Tidy Tabs groups in the active window. User-created groups stay read-only.
-            </p>
+            <h2 className="card-title text-xl">{t('grouped.title')}</h2>
+            <p className="text-sm opacity-70">{t('grouped.subtitle')}</p>
           </div>
           <button
             type="button"
@@ -173,7 +173,7 @@ export default function GroupedTabsSection({
             disabled={loading}
             onClick={() => void refresh()}
           >
-            {loading ? 'Refreshing…' : 'Refresh'}
+            {loading ? t('grouped.refreshing') : t('grouped.refresh')}
           </button>
         </div>
 
@@ -185,18 +185,20 @@ export default function GroupedTabsSection({
 
         {snapshot === null ? (
           <p className="text-sm opacity-70">
-            {loading ? 'Loading window groups…' : 'No window snapshot available.'}
+            {loading ? t('grouped.loading') : t('grouped.noSnapshot')}
           </p>
         ) : (
           <>
             <p className="text-xs opacity-60">
-              Window {snapshot.windowId} · {snapshot.groups.length} group
-              {snapshot.groups.length === 1 ? '' : 's'} · {snapshot.ungroupedEligibleCount}{' '}
-              ungrouped eligible tab{snapshot.ungroupedEligibleCount === 1 ? '' : 's'}
+              {t('grouped.windowSummary', {
+                windowId: snapshot.windowId,
+                groupCount: snapshot.groups.length,
+                ungroupedCount: snapshot.ungroupedEligibleCount,
+              })}
             </p>
 
             {snapshot.groups.length === 0 ? (
-              <p className="text-sm opacity-70">No tab groups in this window.</p>
+              <p className="text-sm opacity-70">{t('grouped.noGroups')}</p>
             ) : (
               <div className="space-y-3">
                 {snapshot.groups.map((group) => {
@@ -219,7 +221,7 @@ export default function GroupedTabsSection({
                               <input
                                 type="text"
                                 className="input input-bordered input-xs w-48"
-                                aria-label="Group title"
+                                aria-label={t('grouped.groupTitleAria')}
                                 value={displayedTitle}
                                 onChange={(event) =>
                                   handleTitleChange(group.groupId, event.target.value)
@@ -231,17 +233,23 @@ export default function GroupedTabsSection({
                                   className="btn btn-ghost btn-xs"
                                   onClick={() => resetGroupTitle(group.groupId, group.defaultTitle)}
                                 >
-                                  Reset
+                                  {t('grouped.reset')}
                                 </button>
                               ) : null}
                             </div>
                           ) : (
-                            <h3 className="font-semibold">{group.title || 'Untitled group'}</h3>
+                            <h3 className="font-semibold">
+                              {group.title || t('grouped.untitledGroup')}
+                            </h3>
                           )}
                           {managed ? (
-                            <span className="badge badge-primary badge-sm">Tidy Tabs</span>
+                            <span className="badge badge-primary badge-sm">
+                              {t('grouped.tidyTabsBadge')}
+                            </span>
                           ) : (
-                            <span className="badge badge-ghost badge-sm">User group</span>
+                            <span className="badge badge-ghost badge-sm">
+                              {t('grouped.userGroup')}
+                            </span>
                           )}
                           {group.groupKey ? (
                             <span className="text-xs opacity-50">{group.groupKey}</span>
@@ -259,7 +267,9 @@ export default function GroupedTabsSection({
                                   color,
                                 })
                               }
-                              ariaLabel={`Group color for ${group.title || 'Untitled group'}`}
+                              ariaLabel={t('grouped.groupColorAria', {
+                                title: group.title || t('grouped.untitledGroup'),
+                              })}
                             />
                             <button
                               type="button"
@@ -271,7 +281,7 @@ export default function GroupedTabsSection({
                                 })
                               }
                             >
-                              Dissolve group
+                              {t('grouped.dissolve')}
                             </button>
                           </div>
                         ) : null}
@@ -296,7 +306,9 @@ export default function GroupedTabsSection({
                               }
                             >
                               <span className="font-medium">
-                                {tab.title || tab.url || `Tab ${tab.tabId}`}
+                                {tab.title ||
+                                  tab.url ||
+                                  t('grouped.tabFallback', { id: tab.tabId })}
                               </span>
                               {tab.url ? (
                                 <span className="ml-2 text-xs opacity-50">{tab.url}</span>
@@ -310,7 +322,7 @@ export default function GroupedTabsSection({
                                   void runAction({ type: 'UNGROUP_TAB', tabId: tab.tabId })
                                 }
                               >
-                                Ungroup
+                                {t('grouped.ungroup')}
                               </button>
                             ) : null}
                           </li>

@@ -1,6 +1,13 @@
-import { getCategoryLabel, getDefaultCategoryLabel } from '../categories';
+import { getDefaultCategoryLabel } from '../categories';
+import { getLocalizedCategoryLabel, resolveLocale } from '../i18n';
 import { formatGroupName } from '../naming';
-import type { ExtensionSettings, GroupPlan, PlannedGroup, StrategyTab } from '../types';
+import type {
+  CategoryDefinition,
+  ExtensionSettings,
+  GroupPlan,
+  PlannedGroup,
+  StrategyTab,
+} from '../types';
 import { parseTabUrl } from '../url';
 import {
   findDomainOverrideRule,
@@ -39,11 +46,14 @@ export function planDomainOverrides(
     else buckets.set(rule.categoryId, [tab.tabId]);
   }
 
+  const locale = resolveLocale(settings.locale);
   const groups: PlannedGroup[] = [];
   for (const [categoryId, tabIds] of buckets) {
     if (tabIds.length < minTabs) continue;
     const category = (settings.categories ?? []).find((candidate) => candidate.id === categoryId);
-    const label = category ? getCategoryLabel(category) : getDefaultCategoryLabel(categoryId);
+    const label = category
+      ? getLocalizedCategoryLabel(category, locale)
+      : getDefaultCategoryLabel(categoryId);
     const title = formatGroupName(
       settings.naming.category,
       { category: label, count: tabIds.length },
@@ -61,6 +71,13 @@ export function planDomainOverrides(
   return { groups, matchedTabIds };
 }
 
+function localizedCategoryResolver(
+  settings: ExtensionSettings,
+): (category: CategoryDefinition) => string {
+  const locale = resolveLocale(settings.locale);
+  return (category) => getLocalizedCategoryLabel(category, locale);
+}
+
 function planWithActiveStrategy(tabs: StrategyTab[], settings: ExtensionSettings): GroupPlan {
   switch (settings.strategy) {
     case 'domain':
@@ -68,13 +85,17 @@ function planWithActiveStrategy(tabs: StrategyTab[], settings: ExtensionSettings
     case 'subdirectory':
       return planSubdirectoryGroups(tabs, settings);
     case 'category':
-      return planCategoryGroups(tabs, settings);
+      return planCategoryGroups(tabs, settings, {
+        resolveCategoryLabel: localizedCategoryResolver(settings),
+      });
   }
 }
 
 export function planGroups(tabs: StrategyTab[], settings: ExtensionSettings): GroupPlan {
   if (settings.strategy === 'category') {
-    return planCategoryGroups(tabs, settings);
+    return planCategoryGroups(tabs, settings, {
+      resolveCategoryLabel: localizedCategoryResolver(settings),
+    });
   }
 
   const overridePlan: OverridePlan = settings.domainOverridesEnabled
@@ -99,7 +120,10 @@ export async function planGroupsAsync(
   options: CategoryStrategyOptions = {},
 ): Promise<GroupPlan> {
   if (settings.strategy === 'category') {
-    return planCategoryGroupsAsync(tabs, settings, options);
+    return planCategoryGroupsAsync(tabs, settings, {
+      ...options,
+      resolveCategoryLabel: options.resolveCategoryLabel ?? localizedCategoryResolver(settings),
+    });
   }
   return planGroups(tabs, settings);
 }

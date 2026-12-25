@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { GroupNowResult, WindowGroupSnapshot } from '../shared/messages';
-import type { ExtensionSettings } from '../shared/types';
+import type { GroupingStrategy } from '../shared/types';
+import { useI18n } from '../ui/useI18n';
 import { sendBackgroundRequest, useSettings } from '../ui/useSettings';
+import { useTheme } from '../ui/theme';
 
-const STRATEGY_LABELS: Record<ExtensionSettings['strategy'], string> = {
-  subdirectory: 'Subdirectory',
-  domain: 'Base Domain',
-  category: 'Site Category',
+const STRATEGY_KEYS: Record<GroupingStrategy, string> = {
+  subdirectory: 'strategy.subdirectory',
+  domain: 'strategy.domain',
+  category: 'strategy.category',
 };
 
 interface Feedback {
@@ -16,6 +18,8 @@ interface Feedback {
 
 export default function App() {
   const { settings, error: settingsError, updateSettings } = useSettings();
+  const { t } = useI18n();
+  useTheme(settings.theme);
   const [snapshot, setSnapshot] = useState<WindowGroupSnapshot | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [grouping, setGrouping] = useState(false);
@@ -75,7 +79,7 @@ export default function App() {
       const { groupCount, groupedTabCount } = response.data;
       setFeedback({
         kind: 'success',
-        message: `Grouped ${groupedTabCount} tab${groupedTabCount === 1 ? '' : 's'} into ${groupCount} group${groupCount === 1 ? '' : 's'}.`,
+        message: t('popup.groupedToast', { tabs: groupedTabCount, groups: groupCount }),
       });
       await refreshSnapshot();
     } else {
@@ -95,26 +99,27 @@ export default function App() {
     : 0;
   const ungroupedCount = snapshot?.ungroupedEligibleCount ?? 0;
   const displayedError = feedback?.kind === 'error' ? feedback.message : settingsError;
+  const strategyLabel = t(STRATEGY_KEYS[settings.strategy]);
 
   return (
     <main className="w-[340px] space-y-3 bg-base-100 p-4 text-base-content">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Tidy Tabs</h1>
-        <span className="badge badge-outline badge-sm">{STRATEGY_LABELS[settings.strategy]}</span>
+        <h1 className="text-xl font-bold">{t('app.name')}</h1>
+        <span className="badge badge-outline badge-sm">{strategyLabel}</span>
       </header>
 
       <div className="card card-border bg-base-200">
         <div className="card-body gap-2 p-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Extension</span>
+            <span className="text-sm font-medium">{t('popup.extension')}</span>
             <label className="flex items-center gap-2">
               <span className="text-sm font-semibold">
-                {settings.enabled ? 'Enabled' : 'Disabled'}
+                {settings.enabled ? t('common.enabled') : t('common.disabled')}
               </span>
               <input
                 type="checkbox"
                 className="toggle toggle-primary toggle-sm"
-                aria-label="Master enabled"
+                aria-label={t('popup.masterEnabledAria')}
                 checked={settings.enabled}
                 onChange={(event) => void updateSettings({ enabled: event.target.checked })}
               />
@@ -122,13 +127,15 @@ export default function App() {
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Auto-Grouping</span>
+            <span className="text-sm font-medium">{t('popup.autoGrouping')}</span>
             <label className="flex items-center gap-2">
-              <span className="text-sm font-semibold">{settings.autoGrouping ? 'ON' : 'OFF'}</span>
+              <span className="text-sm font-semibold">
+                {settings.autoGrouping ? t('common.on') : t('common.off')}
+              </span>
               <input
                 type="checkbox"
                 className="toggle toggle-sm"
-                aria-label="Auto-grouping"
+                aria-label={t('popup.autoGroupingAria')}
                 checked={settings.autoGrouping}
                 disabled={!settings.enabled}
                 onChange={(event) => void updateSettings({ autoGrouping: event.target.checked })}
@@ -142,20 +149,25 @@ export default function App() {
             disabled={!settings.enabled || grouping}
             onClick={() => void handleGroupNow()}
           >
-            {grouping ? 'Grouping…' : 'Group Tabs Now'}
+            {grouping ? t('popup.grouping') : t('popup.groupTabsNow')}
           </button>
         </div>
       </div>
 
       <div className="rounded-box border border-base-300 px-3 py-2 text-sm">
         <div className="flex items-center justify-between">
-          <span className="opacity-70">Strategy</span>
-          <span className="font-semibold">{STRATEGY_LABELS[settings.strategy]}</span>
+          <span className="opacity-70">{t('popup.strategy')}</span>
+          <span className="font-semibold">{strategyLabel}</span>
         </div>
         <div className="mt-1 flex items-center justify-between">
-          <span className="opacity-70">Current window</span>
+          <span className="opacity-70">{t('popup.currentWindow')}</span>
           <span className="font-semibold">
-            {snapshot ? `${groupedTabCount} grouped · ${ungroupedCount} ungrouped` : 'Loading…'}
+            {snapshot
+              ? t('popup.groupedSummary', {
+                  grouped: groupedTabCount,
+                  ungrouped: ungroupedCount,
+                })
+              : t('common.loading')}
           </span>
         </div>
         {snapshotError ? <p className="mt-1 text-xs text-error">{snapshotError}</p> : null}
@@ -174,7 +186,7 @@ export default function App() {
       ) : null}
 
       <button type="button" className="btn btn-ghost btn-sm w-full" onClick={openOptions}>
-        Advanced Settings
+        {t('popup.advancedSettings')}
       </button>
     </main>
   );

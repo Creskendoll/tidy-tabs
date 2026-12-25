@@ -1,16 +1,12 @@
 import { useState } from 'react';
-import {
-  createCustomCategory,
-  deleteCustomCategory,
-  getCategoryLabel,
-  getDefaultCategoryLabel,
-} from '../../shared/categories';
+import { createCustomCategory, deleteCustomCategory } from '../../shared/categories';
 import {
   type CategoryDefinition,
   type ChromeGroupColor,
   type DomainCategoryRule,
 } from '../../shared/types';
 import { CHROME_COLOR_HEX, ColorPicker } from '../../ui/ColorPicker';
+import { useI18n } from '../../ui/useI18n';
 import { useSettings } from '../../ui/useSettings';
 
 function normalizeDomainInput(value: string): string {
@@ -28,6 +24,7 @@ function normalizeDomainInput(value: string): string {
 
 export default function DomainRulesSection() {
   const { settings, error, updateSettings } = useSettings();
+  const { t, categoryLabel } = useI18n();
   const [domainInput, setDomainInput] = useState('');
   const [ruleCategoryId, setRuleCategoryId] = useState('development');
   const [newRuleIncludeSubdomains, setNewRuleIncludeSubdomains] = useState(true);
@@ -91,11 +88,8 @@ export default function DomainRulesSection() {
     <section id="domains" className="card card-border bg-base-100 shadow-sm">
       <div className="card-body gap-5">
         <div>
-          <h2 className="card-title text-xl">Categories by Domain</h2>
-          <p className="text-sm opacity-70">
-            Map domains to categories and manage custom categories. Rules apply before the active
-            strategy when overrides are enabled.
-          </p>
+          <h2 className="card-title text-xl">{t('domains.title')}</h2>
+          <p className="text-sm opacity-70">{t('domains.subtitle')}</p>
         </div>
 
         {error ? (
@@ -106,17 +100,17 @@ export default function DomainRulesSection() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-box bg-base-200 p-4">
           <div>
-            <span className="font-medium">Domain overrides</span>
-            <p className="text-xs opacity-60">Apply domain rules across every grouping strategy.</p>
+            <span className="font-medium">{t('domains.overridesTitle')}</span>
+            <p className="text-xs opacity-60">{t('domains.overridesDescription')}</p>
           </div>
           <label className="flex items-center gap-2">
             <span className="text-sm font-semibold">
-              {settings.domainOverridesEnabled ? 'ON' : 'OFF'}
+              {settings.domainOverridesEnabled ? t('common.on') : t('common.off')}
             </span>
             <input
               type="checkbox"
               className="toggle toggle-primary"
-              aria-label="Domain overrides enabled"
+              aria-label={t('domains.overridesEnabledAria')}
               checked={settings.domainOverridesEnabled}
               onChange={(event) =>
                 void updateSettings({ domainOverridesEnabled: event.target.checked })
@@ -129,17 +123,17 @@ export default function DomainRulesSection() {
           <table className="table table-sm">
             <thead>
               <tr>
-                <th>Domain</th>
-                <th>Target category</th>
-                <th>Include subdomains</th>
-                <th aria-label="Actions" />
+                <th>{t('domains.domain')}</th>
+                <th>{t('domains.targetCategory')}</th>
+                <th>{t('domains.includeSubdomains')}</th>
+                <th aria-label={t('common.actions')} />
               </tr>
             </thead>
             <tbody>
               {domainRules.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="text-center text-sm opacity-60">
-                    No domain rules yet.
+                    {t('domains.noRules')}
                   </td>
                 </tr>
               ) : (
@@ -149,7 +143,7 @@ export default function DomainRulesSection() {
                       <input
                         type="text"
                         className="input input-bordered input-xs w-44"
-                        aria-label="Rule domain"
+                        aria-label={t('domains.ruleDomainAria')}
                         value={rule.domain}
                         onChange={(event) =>
                           updateRule(index, {
@@ -161,13 +155,13 @@ export default function DomainRulesSection() {
                     <td>
                       <select
                         className="select select-bordered select-xs"
-                        aria-label="Rule category"
+                        aria-label={t('domains.ruleCategoryAria')}
                         value={rule.categoryId}
                         onChange={(event) => updateRule(index, { categoryId: event.target.value })}
                       >
                         {categories.map((category) => (
                           <option key={category.id} value={category.id}>
-                            {getCategoryLabel(category)}
+                            {categoryLabel(category)}
                           </option>
                         ))}
                       </select>
@@ -176,7 +170,7 @@ export default function DomainRulesSection() {
                       <input
                         type="checkbox"
                         className="toggle toggle-sm"
-                        aria-label="Include subdomains"
+                        aria-label={t('domains.includeSubdomainsAria')}
                         checked={rule.includeSubdomains}
                         onChange={(event) =>
                           updateRule(index, { includeSubdomains: event.target.checked })
@@ -189,7 +183,7 @@ export default function DomainRulesSection() {
                         className="btn btn-ghost btn-xs text-error"
                         onClick={() => deleteRule(index)}
                       >
-                        Delete
+                        {t('common.delete')}
                       </button>
                     </td>
                   </tr>
@@ -201,27 +195,27 @@ export default function DomainRulesSection() {
 
         <div className="flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-4">
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium opacity-70">Domain</span>
+            <span className="text-xs font-medium opacity-70">{t('domains.domain')}</span>
             <input
               type="text"
               className="input input-bordered input-sm w-56"
               placeholder="github.com"
-              aria-label="New rule domain"
+              aria-label={t('domains.newRuleDomainAria')}
               value={domainInput}
               onChange={(event) => setDomainInput(event.target.value)}
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium opacity-70">Category</span>
+            <span className="text-xs font-medium opacity-70">{t('domains.category')}</span>
             <select
               className="select select-bordered select-sm"
-              aria-label="New rule category"
+              aria-label={t('domains.newRuleCategoryAria')}
               value={ruleCategoryId}
               onChange={(event) => setRuleCategoryId(event.target.value)}
             >
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {getCategoryLabel(category)}
+                  {categoryLabel(category)}
                 </option>
               ))}
             </select>
@@ -233,30 +227,27 @@ export default function DomainRulesSection() {
               checked={newRuleIncludeSubdomains}
               onChange={(event) => setNewRuleIncludeSubdomains(event.target.checked)}
             />
-            Include subdomains
+            {t('domains.includeSubdomains')}
           </label>
           <button type="button" className="btn btn-primary btn-sm" onClick={handleAddRule}>
-            Add rule
+            {t('domains.addRule')}
           </button>
         </div>
 
         <div className="space-y-3 rounded-box border border-base-300 p-4">
           <div>
-            <h3 className="font-medium">Custom categories</h3>
-            <p className="text-xs opacity-60">
-              Built-in categories cannot be deleted. Deleting a custom category also removes rules
-              that reference it.
-            </p>
+            <h3 className="font-medium">{t('domains.customCategories')}</h3>
+            <p className="text-xs opacity-60">{t('domains.customCategoriesDescription')}</p>
           </div>
 
           <div className="overflow-visible">
             <table className="table table-sm">
               <thead>
                 <tr>
-                  <th>Category</th>
-                  <th>Color</th>
-                  <th>Type</th>
-                  <th aria-label="Actions" />
+                  <th>{t('domains.category')}</th>
+                  <th>{t('domains.color')}</th>
+                  <th>{t('domains.type')}</th>
+                  <th aria-label={t('common.actions')} />
                 </tr>
               </thead>
               <tbody>
@@ -264,12 +255,12 @@ export default function DomainRulesSection() {
                   <tr key={category.id}>
                     <td>
                       {category.builtIn ? (
-                        <span className="font-medium">{getDefaultCategoryLabel(category.id)}</span>
+                        <span className="font-medium">{categoryLabel(category)}</span>
                       ) : (
                         <input
                           type="text"
                           className="input input-bordered input-xs w-44"
-                          aria-label="Custom category label"
+                          aria-label={t('domains.customCategoryLabelAria')}
                           value={category.customLabel ?? ''}
                           onChange={(event) =>
                             updateCategory(category.id, { customLabel: event.target.value })
@@ -290,7 +281,7 @@ export default function DomainRulesSection() {
                         <ColorPicker
                           value={category.color ?? 'grey'}
                           onChange={(color) => updateCategory(category.id, { color })}
-                          ariaLabel="Custom category color"
+                          ariaLabel={t('domains.customCategoryColorAria')}
                         />
                       )}
                     </td>
@@ -300,7 +291,7 @@ export default function DomainRulesSection() {
                           category.builtIn ? 'badge-ghost' : 'badge-outline'
                         }`}
                       >
-                        {category.builtIn ? 'Built-in' : 'Custom'}
+                        {category.builtIn ? t('domains.builtIn') : t('domains.custom')}
                       </span>
                     </td>
                     <td>
@@ -310,7 +301,7 @@ export default function DomainRulesSection() {
                           className="btn btn-ghost btn-xs text-error"
                           onClick={() => handleDeleteCategory(category.id)}
                         >
-                          Delete
+                          {t('common.delete')}
                         </button>
                       )}
                     </td>
@@ -322,27 +313,27 @@ export default function DomainRulesSection() {
 
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium opacity-70">New category</span>
+              <span className="text-xs font-medium opacity-70">{t('domains.newCategory')}</span>
               <input
                 type="text"
                 className="input input-bordered input-sm w-56"
-                placeholder="Gaming"
-                aria-label="New category label"
+                placeholder={t('domains.newCategoryPlaceholder')}
+                aria-label={t('domains.newCategoryLabelAria')}
                 value={newCategoryLabel}
                 onChange={(event) => setNewCategoryLabel(event.target.value)}
               />
             </label>
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium opacity-70">Color</span>
+              <span className="text-xs font-medium opacity-70">{t('domains.color')}</span>
               <ColorPicker
                 value={newCategoryColor}
                 onChange={setNewCategoryColor}
-                ariaLabel="New category color"
+                ariaLabel={t('domains.newCategoryColorAria')}
                 showLabel
               />
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleAddCategory}>
-              Add category
+              {t('domains.addCategory')}
             </button>
           </div>
         </div>

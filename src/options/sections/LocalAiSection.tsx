@@ -2,10 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCategoryLabel, getDefaultCategoryLabel } from '../../shared/categories';
 import type { AiAvailabilityStatus } from '../../shared/messages';
 import type { AiCacheEntry, CategoryDefinition } from '../../shared/types';
+import { useI18n } from '../../ui/useI18n';
 import { sendBackgroundRequest, useSettings } from '../../ui/useSettings';
-
-const FALLBACK_UNAVAILABLE_REASON =
-  'Chrome Built-in AI is unavailable. It requires a recent Chrome version, compatible hardware, and may require enabling the Prompt API flag in chrome://flags.';
 
 function clampProgress(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -21,28 +19,38 @@ export function sortAiCacheEntries(entries: AiCacheEntry[]): AiCacheEntry[] {
 export function categoryLabelForCacheEntry(
   categoryId: string | null,
   categories: CategoryDefinition[],
+  resolveLabel: (category: CategoryDefinition) => string = getCategoryLabel,
+  ungroupedLabel = 'Ungrouped (none)',
 ): string {
-  if (categoryId === null) return 'Ungrouped (none)';
+  if (categoryId === null) return ungroupedLabel;
   const category = categories.find((candidate) => candidate.id === categoryId);
-  return category ? getCategoryLabel(category) : getDefaultCategoryLabel(categoryId);
+  return category ? resolveLabel(category) : getDefaultCategoryLabel(categoryId);
 }
 
 export function filterAiCacheEntries(
   entries: AiCacheEntry[],
   query: string,
   categories: CategoryDefinition[],
+  resolveLabel: (category: CategoryDefinition) => string = getCategoryLabel,
+  ungroupedLabel = 'Ungrouped (none)',
 ): AiCacheEntry[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return entries;
   return entries.filter((entry) => {
     if (entry.domain.toLowerCase().includes(needle)) return true;
-    const label = categoryLabelForCacheEntry(entry.categoryId, categories);
+    const label = categoryLabelForCacheEntry(
+      entry.categoryId,
+      categories,
+      resolveLabel,
+      ungroupedLabel,
+    );
     return label.toLowerCase().includes(needle);
   });
 }
 
 export default function LocalAiSection() {
   const { settings, error: settingsError, updateSettings } = useSettings();
+  const { t, locale, categoryLabel } = useI18n();
   const [status, setStatus] = useState<AiAvailabilityStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [entries, setEntries] = useState<AiCacheEntry[]>([]);
@@ -192,7 +200,13 @@ export default function LocalAiSection() {
   }
 
   const categories = settings.categories ?? [];
-  const filteredEntries = filterAiCacheEntries(entries, search, categories);
+  const filteredEntries = filterAiCacheEntries(
+    entries,
+    search,
+    categories,
+    categoryLabel,
+    t('ai.ungrouped'),
+  );
   const toggleDisabled =
     busy ||
     statusLoading ||
@@ -209,12 +223,8 @@ export default function LocalAiSection() {
     <section id="local-ai" className="card card-border bg-base-100 shadow-sm">
       <div className="card-body gap-5">
         <div>
-          <h2 className="card-title text-xl">Local AI</h2>
-          <p className="text-sm opacity-70">
-            Optionally use Chrome Built-in AI to classify unmatched sites under the Site Category
-            strategy. Nothing is downloaded until you turn Local AI on, and every classification is
-            cached locally by domain.
-          </p>
+          <h2 className="card-title text-xl">{t('ai.title')}</h2>
+          <p className="text-sm opacity-70">{t('ai.subtitle')}</p>
         </div>
 
         {error ? (
@@ -225,17 +235,17 @@ export default function LocalAiSection() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-box bg-base-200 p-4">
           <div>
-            <span className="font-medium">Local AI classification</span>
-            <p className="text-xs opacity-60">
-              Strictly off by default; all inference runs locally.
-            </p>
+            <span className="font-medium">{t('ai.classificationTitle')}</span>
+            <p className="text-xs opacity-60">{t('ai.classificationDescription')}</p>
           </div>
           <label className="flex items-center gap-2">
-            <span className="text-sm font-semibold">{settings.ai.enabled ? 'ON' : 'OFF'}</span>
+            <span className="text-sm font-semibold">
+              {settings.ai.enabled ? t('common.on') : t('common.off')}
+            </span>
             <input
               type="checkbox"
               className="toggle toggle-primary"
-              aria-label="Enable Local AI"
+              aria-label={t('ai.enableAria')}
               checked={settings.ai.enabled}
               disabled={toggleDisabled}
               onChange={(event) => void handleToggle(event.target.checked)}
@@ -244,43 +254,41 @@ export default function LocalAiSection() {
         </div>
 
         {statusLoading && status === null ? (
-          <p className="text-sm opacity-70">Checking Chrome Built-in AI availability…</p>
+          <p className="text-sm opacity-70">{t('ai.checking')}</p>
         ) : null}
 
         {status?.state === 'unavailable' ? (
           <div role="alert" className="alert alert-warning text-sm">
-            <span>{status.reason ?? FALLBACK_UNAVAILABLE_REASON}</span>
+            <span>{status.reason ?? t('ai.unavailableFallback')}</span>
           </div>
         ) : null}
 
         {status?.state === 'downloadable' ? (
-          <p className="text-xs opacity-60">
-            Chrome can download the local AI model when you turn Local AI on.
-          </p>
+          <p className="text-xs opacity-60">{t('ai.downloadableHint')}</p>
         ) : null}
 
         {status?.state === 'available' ? (
-          <p className="text-xs opacity-60">Chrome Built-in AI is ready on this device.</p>
+          <p className="text-xs opacity-60">{t('ai.available')}</p>
         ) : null}
 
         {status?.state === 'downloading' ? (
           <div className="space-y-2 rounded-box border border-base-300 p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">Downloading local AI model…</span>
+              <span className="text-sm font-medium">{t('ai.downloading')}</span>
               <span className="text-sm font-semibold">{progressPercent}%</span>
             </div>
             <progress
               className="progress progress-primary w-full"
               value={progressPercent}
               max={100}
-              aria-label="Local AI model download progress"
+              aria-label={t('ai.downloadProgressAria')}
             />
             <button
               type="button"
               className="btn btn-outline btn-error btn-sm"
               onClick={() => void handleCancel()}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         ) : null}
@@ -288,11 +296,8 @@ export default function LocalAiSection() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="font-semibold">AI Classification Cache</h3>
-              <p className="text-xs opacity-60">
-                Cached results and manual overrides are keyed by eTLD+1 domain. Cache hits skip AI
-                inference.
-              </p>
+              <h3 className="font-semibold">{t('ai.cacheTitle')}</h3>
+              <p className="text-xs opacity-60">{t('ai.cacheDescription')}</p>
             </div>
             <div className="flex items-center gap-2">
               {confirmingClear ? (
@@ -302,14 +307,14 @@ export default function LocalAiSection() {
                     className="btn btn-error btn-sm"
                     onClick={() => void handleClear()}
                   >
-                    Confirm
+                    {t('ai.confirm')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => setConfirmingClear(false)}
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </>
               ) : (
@@ -319,45 +324,44 @@ export default function LocalAiSection() {
                   disabled={entries.length === 0}
                   onClick={() => setConfirmingClear(true)}
                 >
-                  Clear All Cache
+                  {t('ai.clearAll')}
                 </button>
               )}
             </div>
           </div>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium opacity-70">Search cache</span>
+            <span className="text-xs font-medium opacity-70">{t('ai.searchLabel')}</span>
             <input
               type="search"
               className="input input-bordered input-sm w-full max-w-sm"
-              placeholder="Search by domain or category…"
-              aria-label="Search AI cache"
+              placeholder={t('ai.searchPlaceholder')}
+              aria-label={t('ai.searchAria')}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
 
           {cacheLoading ? (
-            <p className="text-sm opacity-70">Loading AI cache…</p>
+            <p className="text-sm opacity-70">{t('ai.cacheLoading')}</p>
           ) : entries.length === 0 ? (
             <p className="rounded-box border border-dashed border-base-300 p-4 text-sm opacity-70">
-              No AI classifications cached yet. Classified domains will appear here after grouping
-              with Local AI enabled.
+              {t('ai.cacheEmpty')}
             </p>
           ) : filteredEntries.length === 0 ? (
             <p className="rounded-box border border-dashed border-base-300 p-4 text-sm opacity-70">
-              No cached entries match your search.
+              {t('ai.cacheNoMatches')}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-box border border-base-300">
               <table className="table table-sm">
                 <thead>
                   <tr>
-                    <th>Domain</th>
-                    <th>Category</th>
-                    <th>Source</th>
-                    <th>Updated</th>
-                    <th aria-label="Actions" />
+                    <th>{t('ai.domain')}</th>
+                    <th>{t('ai.category')}</th>
+                    <th>{t('ai.source')}</th>
+                    <th>{t('ai.updated')}</th>
+                    <th aria-label={t('common.actions')} />
                   </tr>
                 </thead>
                 <tbody>
@@ -367,20 +371,20 @@ export default function LocalAiSection() {
                       <td>
                         <select
                           className="select select-bordered select-xs"
-                          aria-label={`Category for ${entry.domain}`}
+                          aria-label={t('ai.categoryForAria', { domain: entry.domain })}
                           value={entry.categoryId ?? ''}
                           onChange={(event) =>
                             void handleOverride(entry.domain, event.target.value)
                           }
                         >
-                          <option value="">Ungrouped (none)</option>
+                          <option value="">{t('ai.ungrouped')}</option>
                           {entry.categoryId !== null &&
                           !categories.some((category) => category.id === entry.categoryId) ? (
                             <option value={entry.categoryId}>{entry.categoryId}</option>
                           ) : null}
                           {categories.map((category) => (
                             <option key={category.id} value={category.id}>
-                              {getCategoryLabel(category)}
+                              {categoryLabel(category)}
                             </option>
                           ))}
                         </select>
@@ -391,11 +395,11 @@ export default function LocalAiSection() {
                             entry.source === 'ai' ? 'badge-ghost' : 'badge-warning'
                           }`}
                         >
-                          {entry.source === 'ai' ? 'AI' : 'Override'}
+                          {entry.source === 'ai' ? t('ai.sourceAi') : t('ai.sourceOverride')}
                         </span>
                       </td>
                       <td className="text-xs opacity-70">
-                        {new Date(entry.updatedAt).toLocaleString()}
+                        {new Date(entry.updatedAt).toLocaleString(locale)}
                       </td>
                       <td>
                         <button
@@ -403,7 +407,7 @@ export default function LocalAiSection() {
                           className="btn btn-ghost btn-xs text-error"
                           onClick={() => void handleDelete(entry.domain)}
                         >
-                          Delete
+                          {t('common.delete')}
                         </button>
                       </td>
                     </tr>
