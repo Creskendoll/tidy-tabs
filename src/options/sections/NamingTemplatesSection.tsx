@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatGroupName, type GroupNameContext } from '../../shared/naming';
-import { DEFAULT_SETTINGS, type ExtensionSettings, type NamingTemplates } from '../../shared/types';
+import {
+  DEFAULT_SETTINGS,
+  type ExtensionSettings,
+  type GroupingStrategy,
+  type NamingTemplates,
+} from '../../shared/types';
 import { useI18n } from '../../ui/useI18n';
 import { useSettings } from '../../ui/useSettings';
 
@@ -52,9 +57,14 @@ const TEMPLATE_FIELDS: Array<{
 interface NamingTemplateEditorProps {
   initialNaming: NamingTemplates;
   updateSettings: (patch: Partial<ExtensionSettings>) => Promise<ExtensionSettings | null>;
+  strategy?: GroupingStrategy;
 }
 
-export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTemplateEditorProps) {
+export function NamingTemplateEditor({
+  initialNaming,
+  updateSettings,
+  strategy,
+}: NamingTemplateEditorProps) {
   const { t } = useI18n();
   const [naming, setNaming] = useState<NamingTemplates>(initialNaming);
   const [activeField, setActiveField] = useState<TemplateField>('subdirectory');
@@ -86,7 +96,7 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
   }
 
   function insertToken(token: string) {
-    const field = activeField;
+    const field = strategy ?? activeField;
     const current = naming[field];
     const input = inputs.current[field];
     const start = input?.selectionStart ?? current.length;
@@ -140,7 +150,10 @@ export function NamingTemplateEditor({ initialNaming, updateSettings }: NamingTe
       </div>
 
       <div className="space-y-4">
-        {TEMPLATE_FIELDS.map(({ field, labelKey, descriptionKey, sample }) => {
+        {(strategy
+          ? TEMPLATE_FIELDS.filter(({ field }) => field === strategy)
+          : TEMPLATE_FIELDS
+        ).map(({ field, labelKey, descriptionKey, sample }) => {
           const id = `naming-template-${field}`;
           const resolvedSample: GroupNameContext = {
             ...sample,
@@ -196,7 +209,7 @@ export default function NamingTemplatesSection() {
   const { t } = useI18n();
 
   return (
-    <section id="naming" className="card card-border bg-base-100 shadow-sm">
+    <section id="naming" className="card card-border scroll-mt-44 bg-base-100 shadow-sm">
       <div className="card-body gap-5">
         <div>
           <h2 className="card-title text-xl">{t('naming.title')}</h2>
@@ -212,7 +225,11 @@ export default function NamingTemplatesSection() {
         {loading ? (
           <p className="text-sm opacity-70">{t('naming.loading')}</p>
         ) : (
-          <NamingTemplateEditor initialNaming={settings.naming} updateSettings={updateSettings} />
+          <NamingTemplateEditor
+            initialNaming={settings.naming}
+            updateSettings={updateSettings}
+            strategy={settings.strategy}
+          />
         )}
       </div>
     </section>
