@@ -209,13 +209,29 @@ export default function GroupedTabsSection({
                     <article key={group.groupId} className="rounded-box border border-base-300 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className="inline-block h-3 w-3 rounded-full"
-                            aria-hidden="true"
-                            style={{
-                              backgroundColor: CHROME_COLOR_HEX[group.color] ?? '#5f6368',
-                            }}
-                          />
+                          {managed ? (
+                            <ColorPicker
+                              value={group.color}
+                              onChange={(color) =>
+                                void runAction({
+                                  type: 'RECOLOR_MANAGED_GROUP',
+                                  groupId: group.groupId,
+                                  color,
+                                })
+                              }
+                              ariaLabel={t('grouped.groupColorAria', {
+                                title: group.title || t('grouped.untitledGroup'),
+                              })}
+                            />
+                          ) : (
+                            <span
+                              className="inline-block h-3 w-3 rounded-full"
+                              aria-hidden="true"
+                              style={{
+                                backgroundColor: CHROME_COLOR_HEX[group.color] ?? '#5f6368',
+                              }}
+                            />
+                          )}
                           {managed ? (
                             <div className="flex items-center gap-2">
                               <input
@@ -242,11 +258,7 @@ export default function GroupedTabsSection({
                               {group.title || t('grouped.untitledGroup')}
                             </h3>
                           )}
-                          {managed ? (
-                            <span className="badge badge-primary badge-sm">
-                              {t('grouped.tidyTabsBadge')}
-                            </span>
-                          ) : (
+                          {managed ? null : (
                             <span className="badge badge-ghost badge-sm">
                               {t('grouped.userGroup')}
                             </span>
@@ -258,19 +270,6 @@ export default function GroupedTabsSection({
 
                         {managed ? (
                           <div className="flex flex-wrap items-center gap-2">
-                            <ColorPicker
-                              value={group.color}
-                              onChange={(color) =>
-                                void runAction({
-                                  type: 'RECOLOR_MANAGED_GROUP',
-                                  groupId: group.groupId,
-                                  color,
-                                })
-                              }
-                              ariaLabel={t('grouped.groupColorAria', {
-                                title: group.title || t('grouped.untitledGroup'),
-                              })}
-                            />
                             <button
                               type="button"
                               className="btn btn-outline btn-error btn-xs"
