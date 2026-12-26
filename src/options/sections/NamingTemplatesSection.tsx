@@ -25,18 +25,18 @@ const TEMPLATE_FIELDS: Array<{
   field: TemplateField;
   labelKey: string;
   descriptionKey: string;
-  sample: Omit<GroupNameContext, 'category'> & { category?: 'development' };
+  sample: Omit<GroupNameContext, 'category'> & { category?: 'development' | 'entertainment' };
 }> = [
   {
     field: 'subdirectory',
     labelKey: 'naming.subdirectoryLabel',
     descriptionKey: 'naming.subdirectoryDescription',
     sample: {
-      domain: 'Example',
-      tld: 'co.uk',
-      subdomain: 'docs',
-      pathSegment: 'Api',
-      category: 'development',
+      domain: 'YouTube',
+      tld: 'com',
+      subdomain: 'www',
+      pathSegment: 'Watch',
+      category: 'entertainment',
       count: 3,
     },
   },
@@ -44,7 +44,7 @@ const TEMPLATE_FIELDS: Array<{
     field: 'domain',
     labelKey: 'naming.domainLabel',
     descriptionKey: 'naming.domainDescription',
-    sample: { domain: 'Example', tld: 'de', count: 3 },
+    sample: { domain: 'YouTube', tld: 'com', count: 3 },
   },
   {
     field: 'category',

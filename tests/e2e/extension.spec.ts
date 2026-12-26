@@ -177,10 +177,21 @@ test('options renders sticky header, strategy-scoped sections, and live theme an
   });
   const domainCard = strategyGroup.getByRole('button', { name: 'Base Domain', exact: true });
   const categoryCard = strategyGroup.getByRole('button', { name: 'Site Category', exact: true });
+  const iconMarkups = new Set<string>();
   for (const card of [subdirectoryCard, domainCard, categoryCard]) {
     await expect(card).toBeVisible();
     await expect(card).toHaveClass(/cursor-pointer/);
+    await expect(card).toHaveClass(/flex-row/);
+    await expect(card).toHaveClass(/text-center/);
+    await expect(card).toHaveCSS('flex-direction', 'row');
+    await expect(card).toHaveCSS('justify-content', 'center');
+    const icon = card.locator('svg[aria-hidden="true"]');
+    await expect(icon).toHaveCount(1);
+    await expect(icon).toHaveClass(/h-4 w-4 shrink-0/);
+    await expect(icon).toHaveAttribute('stroke', 'currentColor');
+    iconMarkups.add(await icon.innerHTML());
   }
+  expect(iconMarkups.size).toBe(3);
   await expect(subdirectoryCard).toHaveAttribute('aria-pressed', 'true');
 
   for (const id of ['strategy', 'naming', 'grouped-tabs', 'preferences']) {
@@ -194,6 +205,8 @@ test('options renders sticky header, strategy-scoped sections, and live theme an
   await expect(page.locator('#naming-template-category')).toHaveCount(0);
   await expect(header.locator('a[href="#domains"]')).toHaveCount(0);
   await expect(header.locator('a[href="#local-ai"]')).toHaveCount(0);
+  await expect(page.getByText('YouTube • Watch', { exact: true })).toBeVisible();
+  await expect(page.getByText('Example • Api', { exact: true })).toHaveCount(0);
 
   await domainCard.click();
   await expect(domainCard).toHaveAttribute('aria-pressed', 'true');
@@ -206,6 +219,9 @@ test('options renders sticky header, strategy-scoped sections, and live theme an
   await expect(page.locator('#naming-template-domain')).toBeVisible();
   await expect(page.locator('#naming-template-subdirectory')).toHaveCount(0);
   await expect(page.locator('#naming-template-category')).toHaveCount(0);
+  await expect(
+    page.locator('#naming-template-domain').locator('xpath=../..').locator('.font-semibold'),
+  ).toHaveText('YouTube');
 
   await categoryCard.click();
   await expect(categoryCard).toHaveAttribute('aria-pressed', 'true');
@@ -217,6 +233,9 @@ test('options renders sticky header, strategy-scoped sections, and live theme an
   await expect(page.getByLabel('Respect subdomains')).toHaveCount(0);
   await expect(header.locator('a[href="#domains"]')).toBeVisible();
   await expect(header.locator('a[href="#local-ai"]')).toBeVisible();
+  await expect(page.locator('#strategy')).not.toContainText(
+    'Site Category checks your domain rules first',
+  );
 
   const developmentRow = page
     .locator('#domains tbody tr')
@@ -224,6 +243,13 @@ test('options renders sticky header, strategy-scoped sections, and live theme an
     .filter({ hasText: 'Built-in' });
   await expect(developmentRow).toHaveCount(1);
   await expect(developmentRow.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  const resetButton = developmentRow.getByRole('button', { name: 'Reset', exact: true });
+  await expect(
+    page
+      .locator('#domains tbody tr')
+      .filter({ hasText: 'Built-in' })
+      .getByRole('button', { name: 'Reset', exact: true }),
+  ).toHaveCount(0);
   const colorTrigger = developmentRow.getByRole('button', { name: 'Custom category color' });
   await colorTrigger.click();
   const palette = page.getByRole('group', { name: 'Choose color' });
@@ -237,6 +263,15 @@ test('options renders sticky header, strategy-scoped sections, and live theme an
       return response.data?.categories?.find((category) => category.id === 'development')?.color;
     })
     .toBe('orange');
+  await expect(resetButton).toBeVisible();
+  await resetButton.click();
+  await expect
+    .poll(async () => {
+      const response = await sendMessage<ExtensionSettings>(page, { type: 'GET_SETTINGS' });
+      return response.data?.categories?.find((category) => category.id === 'development')?.color;
+    })
+    .toBe('purple');
+  await expect(resetButton).toHaveCount(0);
 
   await subdirectoryCard.click();
   await expect(subdirectoryCard).toHaveAttribute('aria-pressed', 'true');

@@ -79,7 +79,28 @@ describe('NamingTemplatesSection dirty-only reset controls', () => {
     );
     expect(html).toContain('Reset separator');
     expect(html.match(/Reset to default/g)).toHaveLength(1);
-    expect(html).toContain('Example.de');
+    expect(html).toContain('YouTube.com');
+  });
+
+  it('previews relatable YouTube sample data for subdirectory and domain templates', () => {
+    const subdirectoryHtml = renderToStaticMarkup(
+      createElement(NamingTemplateEditor, {
+        initialNaming: DEFAULT_SETTINGS.naming,
+        updateSettings: async () => null,
+        strategy: 'subdirectory',
+      }),
+    );
+    expect(subdirectoryHtml).toContain('YouTube • Watch');
+    expect(subdirectoryHtml).not.toContain('Example • Api');
+
+    const domainHtml = renderToStaticMarkup(
+      createElement(NamingTemplateEditor, {
+        initialNaming: DEFAULT_SETTINGS.naming,
+        updateSettings: async () => null,
+        strategy: 'domain',
+      }),
+    );
+    expect(domainHtml).toContain('<span class="font-semibold">YouTube</span>');
   });
 
   it('describes immediate updates to existing managed group titles', () => {
