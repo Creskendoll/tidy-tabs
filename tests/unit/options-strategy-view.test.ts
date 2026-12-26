@@ -59,10 +59,33 @@ describe('Options sticky top bar', () => {
     expect(strategyButtons.filter((button) => button.includes('aria-pressed="true"'))).toHaveLength(
       1,
     );
+    for (const button of strategyButtons) {
+      expect(button).toContain('flex-row');
+      expect(button).toContain('items-center');
+      expect(button).toContain('justify-center');
+      expect(button).toContain('gap-2');
+      expect(button).toContain('text-center');
+    }
     expect(html).toContain('Subdirectory');
     expect(html).toContain('Base Domain');
     expect(html).toContain('Site Category');
     expect(html).toContain('scroll-mt-44');
+
+    const headerHtml = html.slice(0, html.indexOf('</header>'));
+    const buttonMarkup =
+      headerHtml.match(/<button[^>]*aria-pressed[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    expect(buttonMarkup).toHaveLength(3);
+    const icons = new Set<string>();
+    for (const markup of buttonMarkup) {
+      expect(markup).toContain('<svg');
+      expect(markup).toContain('aria-hidden="true"');
+      expect(markup).toContain('class="h-4 w-4 shrink-0"');
+      expect(markup).toContain('stroke="currentColor"');
+      const icon = markup.match(/<svg[\s\S]*?<\/svg>/)?.[0];
+      expect(icon).toBeDefined();
+      icons.add(icon ?? '');
+    }
+    expect(icons.size).toBe(3);
   });
 });
 
@@ -124,7 +147,7 @@ describe('strategy-scoped Options visibility', () => {
     expect(app).toContain('href="#domains"');
     expect(app).toContain('href="#local-ai"');
 
-    expect(strategySection).toContain('Site Category checks your domain rules first');
+    expect(strategySection).not.toContain('Site Category checks your domain rules first');
     expect(strategySection).not.toContain('Respect subdomains');
     expect(strategySection).toContain('Minimum tabs per group');
     expect(strategySection).toContain('Group color mode');

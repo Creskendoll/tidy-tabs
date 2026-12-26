@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { createCustomCategory, deleteCustomCategory } from '../../shared/categories';
+import {
+  BUILTIN_CATEGORIES,
+  createCustomCategory,
+  deleteCustomCategory,
+} from '../../shared/categories';
 import {
   type CategoryDefinition,
   type ChromeGroupColor,
@@ -8,6 +12,12 @@ import {
 import { ColorPicker } from '../../ui/ColorPicker';
 import { useI18n } from '../../ui/useI18n';
 import { useSettings } from '../../ui/useSettings';
+
+const BUILTIN_DEFAULT_COLORS = new Map<string, ChromeGroupColor>(
+  BUILTIN_CATEGORIES.flatMap((cat): [string, ChromeGroupColor][] =>
+    cat.color ? [[cat.id, cat.color]] : [],
+  ),
+);
 
 function normalizeDomainInput(value: string): string {
   const trimmed = value.trim().toLowerCase();
@@ -251,52 +261,68 @@ export default function DomainRulesSection() {
                 </tr>
               </thead>
               <tbody>
-                {categories.map((category) => (
-                  <tr key={category.id}>
-                    <td>
-                      {category.builtIn ? (
-                        <span className="font-medium">{categoryLabel(category)}</span>
-                      ) : (
-                        <input
-                          type="text"
-                          className="input input-bordered input-xs w-44"
-                          aria-label={t('domains.customCategoryLabelAria')}
-                          value={category.customLabel ?? ''}
-                          onChange={(event) =>
-                            updateCategory(category.id, { customLabel: event.target.value })
-                          }
-                        />
-                      )}
-                    </td>
-                    <td>
-                      <ColorPicker
-                        value={category.color ?? 'grey'}
-                        onChange={(color) => updateCategory(category.id, { color })}
-                        ariaLabel={t('domains.customCategoryColorAria')}
-                      />
-                    </td>
-                    <td>
-                      <span
-                        className={`badge badge-sm ${
-                          category.builtIn ? 'badge-ghost' : 'badge-outline'
-                        }`}
-                      >
-                        {category.builtIn ? t('domains.builtIn') : t('domains.custom')}
-                      </span>
-                    </td>
-                    <td>
-                      {category.builtIn ? null : (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-xs text-error"
-                          onClick={() => handleDeleteCategory(category.id)}
+                {categories.map((category) => {
+                  const defaultColor = category.builtIn
+                    ? BUILTIN_DEFAULT_COLORS.get(category.id)
+                    : undefined;
+                  return (
+                    <tr key={category.id}>
+                      <td>
+                        {category.builtIn ? (
+                          <span className="font-medium">{categoryLabel(category)}</span>
+                        ) : (
+                          <input
+                            type="text"
+                            className="input input-bordered input-xs w-44"
+                            aria-label={t('domains.customCategoryLabelAria')}
+                            value={category.customLabel ?? ''}
+                            onChange={(event) =>
+                              updateCategory(category.id, { customLabel: event.target.value })
+                            }
+                          />
+                        )}
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          <ColorPicker
+                            value={category.color ?? 'grey'}
+                            onChange={(color) => updateCategory(category.id, { color })}
+                            ariaLabel={t('domains.customCategoryColorAria')}
+                          />
+                          {defaultColor && (category.color ?? 'grey') !== defaultColor ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs"
+                              onClick={() => updateCategory(category.id, { color: defaultColor })}
+                            >
+                              {t('grouped.reset')}
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge badge-sm ${
+                            category.builtIn ? 'badge-ghost' : 'badge-outline'
+                          }`}
                         >
-                          {t('common.delete')}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                          {category.builtIn ? t('domains.builtIn') : t('domains.custom')}
+                        </span>
+                      </td>
+                      <td>
+                        {category.builtIn ? null : (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs text-error"
+                            onClick={() => handleDeleteCategory(category.id)}
+                          >
+                            {t('common.delete')}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

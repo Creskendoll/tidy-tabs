@@ -27,10 +27,6 @@ export default function StrategySection() {
           </div>
         ) : null}
 
-        {settings.strategy === 'category' ? (
-          <p className="text-xs opacity-70">{t('strategy.categoryExplanation')}</p>
-        ) : null}
-
         <div className="grid gap-4 md:grid-cols-2">
           <label className="flex flex-col gap-2">
             <span className="text-sm font-medium">{t('strategy.minTabsLabel')}</span>

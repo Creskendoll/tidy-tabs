@@ -31,6 +31,44 @@ const STRATEGIES: Array<{
   },
 ];
 
+function StrategyIcon({ strategy }: { strategy: GroupingStrategy }) {
+  const iconProps = {
+    className: 'h-4 w-4 shrink-0',
+    viewBox: '0 0 16 16',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.5,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': true,
+  } as const;
+
+  if (strategy === 'subdirectory') {
+    return (
+      <svg {...iconProps}>
+        <path d="M2.5 4.5a1 1 0 0 1 1-1h2.8l1.4 1.6h4.8a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />
+        <path d="M6 9h4" />
+      </svg>
+    );
+  }
+  if (strategy === 'domain') {
+    return (
+      <svg {...iconProps}>
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M2.5 8h11" />
+        <path d="M8 2.5c1.8 1.7 1.8 9.3 0 11" />
+        <path d="M8 2.5c-1.8 1.7-1.8 9.3 0 11" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...iconProps}>
+      <path d="M2.5 3.5a1 1 0 0 1 1-1h3.7l6.3 6.3a1 1 0 0 1 0 1.4l-3.3 3.3a1 1 0 0 1-1.4 0L2.5 7.2z" />
+      <circle cx="5.5" cy="5.5" r="0.9" />
+    </svg>
+  );
+}
+
 export default function App() {
   const { settings, updateSettings } = useSettings();
   const { t } = useI18n();
@@ -75,13 +113,14 @@ export default function App() {
                   type="button"
                   aria-pressed={active}
                   title={t(strategy.descriptionKey)}
-                  className={`card card-border cursor-pointer p-3 text-left text-sm font-semibold transition ${
+                  className={`card card-border flex-row cursor-pointer items-center justify-center gap-2 p-3 text-center text-sm font-semibold transition ${
                     active
                       ? 'border-primary bg-primary/10'
                       : 'hover:border-base-content/30 hover:bg-base-200'
                   }`}
                   onClick={() => void updateSettings({ strategy: strategy.id })}
                 >
+                  <StrategyIcon strategy={strategy.id} />
                   {t(strategy.labelKey)}
                 </button>
               );
