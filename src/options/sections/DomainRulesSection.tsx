@@ -5,7 +5,7 @@ import {
   type ChromeGroupColor,
   type DomainCategoryRule,
 } from '../../shared/types';
-import { CHROME_COLOR_HEX, ColorPicker } from '../../ui/ColorPicker';
+import { ColorPicker } from '../../ui/ColorPicker';
 import { useI18n } from '../../ui/useI18n';
 import { useSettings } from '../../ui/useSettings';
 
@@ -269,21 +269,11 @@ export default function DomainRulesSection() {
                       )}
                     </td>
                     <td>
-                      {category.builtIn ? (
-                        <span
-                          className="inline-block h-4 w-4 rounded-full align-middle"
-                          title={category.color ?? 'grey'}
-                          style={{
-                            backgroundColor: CHROME_COLOR_HEX[category.color ?? 'grey'],
-                          }}
-                        />
-                      ) : (
-                        <ColorPicker
-                          value={category.color ?? 'grey'}
-                          onChange={(color) => updateCategory(category.id, { color })}
-                          ariaLabel={t('domains.customCategoryColorAria')}
-                        />
-                      )}
+                      <ColorPicker
+                        value={category.color ?? 'grey'}
+                        onChange={(color) => updateCategory(category.id, { color })}
+                        ariaLabel={t('domains.customCategoryColorAria')}
+                      />
                     </td>
                     <td>
                       <span
