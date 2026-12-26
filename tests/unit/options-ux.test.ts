@@ -58,6 +58,7 @@ describe('NamingTemplatesSection dirty-only reset controls', () => {
       createElement(NamingTemplateEditor, {
         initialNaming: DEFAULT_SETTINGS.naming,
         updateSettings: async () => null,
+        strategy: 'subdirectory',
       }),
     );
     expect(html).not.toContain('Reset separator');
@@ -73,6 +74,7 @@ describe('NamingTemplatesSection dirty-only reset controls', () => {
           domain: '{domain}.{tld}',
         },
         updateSettings: async () => null,
+        strategy: 'domain',
       }),
     );
     expect(html).toContain('Reset separator');

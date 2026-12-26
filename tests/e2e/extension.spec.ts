@@ -2,7 +2,8 @@ import { chromium, expect, test, type BrowserContext, type Page } from '@playwri
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import type { WindowGroupSnapshot } from '../../src/shared/messages';
+import type { ShortcutInfo, WindowGroupSnapshot } from '../../src/shared/messages';
+import type { ExtensionSettings } from '../../src/shared/types';
 
 const DIST_PATH = resolve(process.cwd(), 'dist');
 
@@ -88,8 +89,38 @@ test('popup renders and quick controls work', async () => {
   await page.goto(`chrome-extension://${extensionId}/src/popup/index.html`);
 
   await expect(page.getByRole('heading', { name: 'Tidy Tabs' })).toBeVisible();
-  await expect(page.getByText('Subdirectory', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Current window', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Group Tabs Now' })).toBeEnabled();
+
+  const subdirectoryButton = page.getByRole('button', { name: 'Subdirectory', exact: true });
+  const domainButton = page.getByRole('button', { name: 'Base Domain', exact: true });
+  const categoryButton = page.getByRole('button', { name: 'Site Category', exact: true });
+
+  await expect(subdirectoryButton).toHaveAttribute('aria-pressed', 'true');
+  await domainButton.click();
+  await expect(domainButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(subdirectoryButton).toHaveAttribute('aria-pressed', 'false');
+  await categoryButton.click();
+  await expect(categoryButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(domainButton).toHaveAttribute('aria-pressed', 'false');
+  await subdirectoryButton.click();
+  await expect(subdirectoryButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(categoryButton).toHaveAttribute('aria-pressed', 'false');
+
+  const shortcutsResponse = await sendMessage<ShortcutInfo[]>(page, { type: 'GET_SHORTCUTS' });
+  expect(shortcutsResponse.ok).toBe(true);
+  const shortcuts = shortcutsResponse.data ?? [];
+  const visibleShortcuts = shortcuts.filter((shortcut) => !shortcut.name.startsWith('_'));
+  const internalShortcuts = shortcuts.filter((shortcut) => shortcut.name.startsWith('_'));
+  expect(visibleShortcuts.length).toBeGreaterThan(0);
+
+  const shortcutsSection = page.getByRole('heading', { name: 'Keyboard Shortcuts' }).locator('..');
+  await expect(shortcutsSection.locator('li')).toHaveCount(visibleShortcuts.length);
+  await expect(page.getByText('Group tabs in the current window now')).toBeVisible();
+  await expect(page.getByText('Toggle automatic tab grouping')).toBeVisible();
+  for (const shortcut of internalShortcuts) {
+    await expect(shortcutsSection).not.toContainText(shortcut.name);
+  }
 
   const masterToggle = page.getByLabel('Master enabled');
   await expect(masterToggle).toBeChecked();
@@ -100,7 +131,26 @@ test('popup renders and quick controls work', async () => {
 
   await masterToggle.click();
   await expect(page.getByText('Enabled', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Auto-grouping')).toBeEnabled();
+  const autoGroupingToggle = page.getByLabel('Auto-grouping');
+  await expect(autoGroupingToggle).toBeEnabled();
+  await expect(autoGroupingToggle).not.toBeChecked();
+  await expect(page.getByText('OFF', { exact: true })).toBeVisible();
+
+  await autoGroupingToggle.click();
+  await expect(autoGroupingToggle).toBeChecked();
+  await expect(page.getByText('ON', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tidy Tabs' })).toBeVisible();
+  await expect(page.getByLabel('Auto-grouping')).toBeChecked();
+  await expect(page.getByText('ON', { exact: true })).toBeVisible();
+
+  await page.getByLabel('Auto-grouping').click();
+  await expect(page.getByLabel('Auto-grouping')).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tidy Tabs' })).toBeVisible();
+  await expect(page.getByLabel('Auto-grouping')).not.toBeChecked();
+  await expect(page.getByText('OFF', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Group Tabs Now' }).click();
   await expect(page.getByRole('status')).toBeVisible();
@@ -108,13 +158,93 @@ test('popup renders and quick controls work', async () => {
   await page.close();
 });
 
-test('options renders all sections and updates theme and locale live', async () => {
+test('options renders sticky header, strategy-scoped sections, and live theme and locale updates', async () => {
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/src/options/index.html`);
 
-  for (const id of ['strategy', 'naming', 'domains', 'grouped-tabs', 'local-ai', 'preferences']) {
+  const header = page.locator('header');
+  await expect(header).toBeVisible();
+  await expect(header).toHaveCSS('position', 'sticky');
+  const logo = header.locator('img');
+  await expect(logo).toHaveAttribute('src', /icons\/icon\.svg$/);
+  await expect(logo).toBeVisible();
+  await expect(page.getByText('Options', { exact: true })).toHaveCount(0);
+
+  const strategyGroup = header.getByRole('group', { name: 'Strategy & Parameters' });
+  const subdirectoryCard = strategyGroup.getByRole('button', {
+    name: 'Subdirectory',
+    exact: true,
+  });
+  const domainCard = strategyGroup.getByRole('button', { name: 'Base Domain', exact: true });
+  const categoryCard = strategyGroup.getByRole('button', { name: 'Site Category', exact: true });
+  for (const card of [subdirectoryCard, domainCard, categoryCard]) {
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(/cursor-pointer/);
+  }
+  await expect(subdirectoryCard).toHaveAttribute('aria-pressed', 'true');
+
+  for (const id of ['strategy', 'naming', 'grouped-tabs', 'preferences']) {
     await expect(page.locator(`#${id}`)).toBeVisible();
   }
+  await expect(page.locator('#domains')).toHaveCount(0);
+  await expect(page.locator('#local-ai')).toHaveCount(0);
+  await expect(page.getByLabel('Respect subdomains')).toBeVisible();
+  await expect(page.locator('#naming-template-subdirectory')).toBeVisible();
+  await expect(page.locator('#naming-template-domain')).toHaveCount(0);
+  await expect(page.locator('#naming-template-category')).toHaveCount(0);
+  await expect(header.locator('a[href="#domains"]')).toHaveCount(0);
+  await expect(header.locator('a[href="#local-ai"]')).toHaveCount(0);
+
+  await domainCard.click();
+  await expect(domainCard).toHaveAttribute('aria-pressed', 'true');
+  for (const id of ['strategy', 'naming', 'grouped-tabs', 'preferences']) {
+    await expect(page.locator(`#${id}`)).toBeVisible();
+  }
+  await expect(page.locator('#domains')).toHaveCount(0);
+  await expect(page.locator('#local-ai')).toHaveCount(0);
+  await expect(page.getByLabel('Respect subdomains')).toBeVisible();
+  await expect(page.locator('#naming-template-domain')).toBeVisible();
+  await expect(page.locator('#naming-template-subdirectory')).toHaveCount(0);
+  await expect(page.locator('#naming-template-category')).toHaveCount(0);
+
+  await categoryCard.click();
+  await expect(categoryCard).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#domains')).toBeVisible();
+  await expect(page.locator('#local-ai')).toBeVisible();
+  await expect(page.locator('#naming-template-category')).toBeVisible();
+  await expect(page.locator('#naming-template-subdirectory')).toHaveCount(0);
+  await expect(page.locator('#naming-template-domain')).toHaveCount(0);
+  await expect(page.getByLabel('Respect subdomains')).toHaveCount(0);
+  await expect(header.locator('a[href="#domains"]')).toBeVisible();
+  await expect(header.locator('a[href="#local-ai"]')).toBeVisible();
+
+  const developmentRow = page
+    .locator('#domains tbody tr')
+    .filter({ hasText: 'Development' })
+    .filter({ hasText: 'Built-in' });
+  await expect(developmentRow).toHaveCount(1);
+  await expect(developmentRow.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  const colorTrigger = developmentRow.getByRole('button', { name: 'Custom category color' });
+  await colorTrigger.click();
+  const palette = page.getByRole('group', { name: 'Choose color' });
+  await expect(palette).toBeVisible();
+  await palette.getByRole('button', { name: 'orange', exact: true }).click();
+  await expect(palette).toHaveCount(0);
+  await expect(colorTrigger).toHaveAttribute('aria-expanded', 'false');
+  await expect
+    .poll(async () => {
+      const response = await sendMessage<ExtensionSettings>(page, { type: 'GET_SETTINGS' });
+      return response.data?.categories?.find((category) => category.id === 'development')?.color;
+    })
+    .toBe('orange');
+
+  await subdirectoryCard.click();
+  await expect(subdirectoryCard).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#domains')).toHaveCount(0);
+  await expect(page.locator('#local-ai')).toHaveCount(0);
+  await expect(page.locator('#naming-template-subdirectory')).toBeVisible();
+  await expect(page.getByLabel('Respect subdomains')).toBeVisible();
+
   await expect(page.getByRole('button', { name: 'Configure in Chrome' })).toBeVisible();
 
   await page.locator('#preference-theme').selectOption('playful');
@@ -162,7 +292,8 @@ test('groups sample tabs via the background message router', async () => {
   });
 
   await page.reload();
-  await expect(page.locator('#grouped-tabs')).toBeVisible();
+  const groupedSection = page.locator('#grouped-tabs');
+  await expect(groupedSection).toBeVisible();
   await expect
     .poll(async () =>
       page
@@ -172,6 +303,18 @@ test('groups sample tabs via the background message router', async () => {
         ),
     )
     .toEqual(['Development', 'News']);
+
+  await expect(groupedSection.getByText('Tidy Tabs', { exact: true })).toHaveCount(0);
+  const managedGroups = groupedSection
+    .locator('article')
+    .filter({ has: page.locator('input[aria-label="Group title"]') });
+  await expect(managedGroups).toHaveCount(2);
+  for (let index = 0; index < 2; index += 1) {
+    const group = managedGroups.nth(index);
+    await expect(group.locator('button[aria-expanded]')).toHaveCount(1);
+    await expect(group.locator('button[aria-expanded]')).toBeVisible();
+    await expect(group.locator('span.h-3.w-3.rounded-full')).toHaveCount(0);
+  }
 
   const snapshot = await sendMessage<WindowGroupSnapshot>(page, {
     type: 'GET_WINDOW_SNAPSHOT',
