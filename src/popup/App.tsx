@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { GroupNowResult, WindowGroupSnapshot } from '../shared/messages';
+import { useEffect, useState } from 'react';
+import type { GroupNowResult, ShortcutInfo } from '../shared/messages';
 import type { GroupingStrategy } from '../shared/types';
 import { useI18n } from '../ui/useI18n';
 import { sendBackgroundRequest, useSettings } from '../ui/useSettings';
 import { useTheme } from '../ui/theme';
+
+const STRATEGIES: GroupingStrategy[] = ['subdirectory', 'domain', 'category'];
 
 const STRATEGY_KEYS: Record<GroupingStrategy, string> = {
   subdirectory: 'strategy.subdirectory',
@@ -17,53 +19,25 @@ interface Feedback {
 }
 
 export default function App() {
-  const { settings, error: settingsError, updateSettings } = useSettings();
+  const { settings, loading, error: settingsError, updateSettings } = useSettings();
   const { t } = useI18n();
   useTheme(settings.theme);
-  const [snapshot, setSnapshot] = useState<WindowGroupSnapshot | null>(null);
-  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [shortcuts, setShortcuts] = useState<ShortcutInfo[]>([]);
+  const [shortcutsLoading, setShortcutsLoading] = useState(true);
   const [grouping, setGrouping] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
-  const refreshSnapshot = useCallback(async () => {
-    const response = await sendBackgroundRequest<WindowGroupSnapshot>({
-      type: 'GET_WINDOW_SNAPSHOT',
-    });
-    if (response.ok) {
-      setSnapshot(response.data);
-      setSnapshotError(null);
-    } else {
-      setSnapshotError(response.error.message);
-    }
-  }, []);
-
   useEffect(() => {
     let active = true;
-    void sendBackgroundRequest<WindowGroupSnapshot>({ type: 'GET_WINDOW_SNAPSHOT' }).then(
-      (response) => {
-        if (!active) return;
-        if (response.ok) {
-          setSnapshot(response.data);
-          setSnapshotError(null);
-        } else {
-          setSnapshotError(response.error.message);
-        }
-      },
-    );
+    void sendBackgroundRequest<ShortcutInfo[]>({ type: 'GET_SHORTCUTS' }).then((response) => {
+      if (!active) return;
+      if (response.ok) setShortcuts(response.data);
+      setShortcutsLoading(false);
+    });
     return () => {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
-    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
-      if (areaName !== 'local') return;
-      if ('tt_managed_groups' in changes) void refreshSnapshot();
-    };
-    chrome.storage.onChanged.addListener(onChanged);
-    return () => chrome.storage.onChanged.removeListener(onChanged);
-  }, [refreshSnapshot]);
 
   useEffect(() => {
     if (!feedback) return;
@@ -81,7 +55,6 @@ export default function App() {
         kind: 'success',
         message: t('popup.groupedToast', { tabs: groupedTabCount, groups: groupCount }),
       });
-      await refreshSnapshot();
     } else {
       setFeedback({ kind: 'error', message: response.error.message });
     }
@@ -94,18 +67,32 @@ export default function App() {
     }
   }
 
-  const groupedTabCount = snapshot
-    ? snapshot.groups.reduce((total, group) => total + group.tabs.length, 0)
-    : 0;
-  const ungroupedCount = snapshot?.ungroupedEligibleCount ?? 0;
+  function shortcutLabel(shortcut: ShortcutInfo): string {
+    const key = `shortcuts.${shortcut.name}`;
+    const translated = t(key);
+    return translated === key ? shortcut.description || shortcut.name : translated;
+  }
+
   const displayedError = feedback?.kind === 'error' ? feedback.message : settingsError;
-  const strategyLabel = t(STRATEGY_KEYS[settings.strategy]);
+  const visibleShortcuts = shortcuts.filter((shortcut) => !shortcut.name.startsWith('_'));
+
+  if (loading) {
+    return (
+      <main className="w-[340px] space-y-3 bg-base-100 p-4 text-base-content" aria-busy="true">
+        <header className="flex items-center justify-between">
+          <h1 className="text-xl font-bold">{t('app.name')}</h1>
+        </header>
+        <p className="text-sm opacity-70" role="status">
+          {t('common.loading')}
+        </p>
+      </main>
+    );
+  }
 
   return (
     <main className="w-[340px] space-y-3 bg-base-100 p-4 text-base-content">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{t('app.name')}</h1>
-        <span className="badge badge-outline badge-sm">{strategyLabel}</span>
       </header>
 
       <div className="card card-border bg-base-200">
@@ -155,22 +142,45 @@ export default function App() {
       </div>
 
       <div className="rounded-box border border-base-300 px-3 py-2 text-sm">
-        <div className="flex items-center justify-between">
-          <span className="opacity-70">{t('popup.strategy')}</span>
-          <span className="font-semibold">{strategyLabel}</span>
+        <span className="text-xs font-medium opacity-70">{t('popup.strategy')}</span>
+        <div className="join mt-1 w-full" role="group" aria-label={t('popup.strategy')}>
+          {STRATEGIES.map((strategy) => {
+            const active = settings.strategy === strategy;
+            return (
+              <button
+                key={strategy}
+                type="button"
+                className={`btn btn-xs join-item flex-1 cursor-pointer ${
+                  active ? 'btn-primary' : 'btn-ghost'
+                }`}
+                aria-pressed={active}
+                onClick={() => void updateSettings({ strategy })}
+              >
+                {t(STRATEGY_KEYS[strategy])}
+              </button>
+            );
+          })}
         </div>
-        <div className="mt-1 flex items-center justify-between">
-          <span className="opacity-70">{t('popup.currentWindow')}</span>
-          <span className="font-semibold">
-            {snapshot
-              ? t('popup.groupedSummary', {
-                  grouped: groupedTabCount,
-                  ungrouped: ungroupedCount,
-                })
-              : t('common.loading')}
-          </span>
-        </div>
-        {snapshotError ? <p className="mt-1 text-xs text-error">{snapshotError}</p> : null}
+      </div>
+
+      <div className="rounded-box border border-base-300 px-3 py-2 text-sm">
+        <h2 className="text-xs font-medium opacity-70">{t('preferences.shortcuts')}</h2>
+        {shortcutsLoading ? (
+          <p className="mt-1 text-xs opacity-70">{t('preferences.shortcutsLoading')}</p>
+        ) : visibleShortcuts.length === 0 ? (
+          <p className="mt-1 text-xs opacity-70">{t('preferences.notAssigned')}</p>
+        ) : (
+          <ul className="mt-1 space-y-1 text-xs">
+            {visibleShortcuts.map((shortcut) => (
+              <li key={shortcut.name} className="flex items-center justify-between gap-2">
+                <span>{shortcutLabel(shortcut)}</span>
+                <kbd className="kbd kbd-xs shrink-0">
+                  {shortcut.shortcut || t('preferences.notAssigned')}
+                </kbd>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {displayedError ? (
