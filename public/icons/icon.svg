@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="tabBlue1c" x1="12" y1="12" x2="116" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="tabTeal1c" x1="12" y1="40" x2="116" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="tabAmber1c" x1="12" y1="64" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Back tab folder (Blue, left notch) -->
+  <path d="M12 26C12 18.268 18.268 12 26 12H49C54.2 12 57.4 14.8 60 20H102C109.732 20 116 26.268 116 34V56H12V26Z" fill="url(#tabBlue1c)"/>
+
+  <!-- Subtle divider shadow -->
+  <rect x="12" y="45" width="104" height="6" fill="#0F172A" fill-opacity="0.16"/>
+
+  <!-- Middle tab folder (Teal, center notch) -->
+  <path d="M12 56C12 48.268 18.268 42 26 42H42C44.6 36.8 47.8 34 53 34H75C80.2 34 83.4 36.8 86 42H102C109.732 42 116 48.268 116 56V82H12V56Z" fill="url(#tabTeal1c)"/>
+
+  <!-- Subtle divider shadow -->
+  <rect x="12" y="69" width="104" height="6" fill="#0F172A" fill-opacity="0.16"/>
+
+  <!-- Front tab folder (Amber/Coral, right notch) -->
+  <path d="M12 80C12 72.268 18.268 66 26 66H69C71.6 60.8 74.8 58 80 58H102C109.732 58 116 64.268 116 72V102C116 109.732 109.732 116 102 116H26C18.268 116 12 109.732 12 102V80Z" fill="url(#tabAmber1c)"/>
+
+  <!-- Clean white tidy bars -->
+  <rect x="28" y="83" width="44" height="8" rx="4" fill="#FFFBEB" fill-opacity="0.95"/>
+  <rect x="28" y="97" width="28" height="7" rx="3.5" fill="#FFFBEB" fill-opacity="0.58"/>
+</svg>

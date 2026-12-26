@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/icons/icon.svg" alt="Tidy Tabs logo" width="96" height="96" />
+</p>
+
 # Tidy Tabs
 
 A lightweight Chrome extension that keeps your tabs in order by turning related tabs into clean Chrome Tab Groups — automatically or on demand. Everything runs locally: no accounts, no servers, no analytics.
